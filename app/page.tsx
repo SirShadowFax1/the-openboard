@@ -1,24 +1,24 @@
 import Link from "next/link";
-import { Castle, Crown, ScrollText, Shield, Swords } from "lucide-react";
+import { Castle, Crown, Shield, Swords, Trophy, Users } from "lucide-react";
 
 const FEATURES = [
   {
     icon: Swords,
-    title: "Hotseat Duels",
-    text: "Two rivals, one board. Battle face to face in the great hall.",
-    ready: true,
+    title: "Rated Duels",
+    text: "Challenge a rival across the realm, with live clocks and every move refereed.",
+    href: "/play",
   },
   {
     icon: Shield,
     title: "Court Titles",
-    text: "Rise from Peasant to Grand Monarch as your rating climbs.",
-    ready: false,
+    text: "Rise from Peasant to Grand Monarch as your Elo climbs, or fall as it sinks.",
+    href: "/profile",
   },
   {
-    icon: ScrollText,
-    title: "The Elo Ledger",
-    text: "Every victory and defeat recorded in the royal annals.",
-    ready: false,
+    icon: Trophy,
+    title: "The Royal Court",
+    text: "The club's players ranked by Elo, with their records for all to see.",
+    href: "/leaderboard",
   },
 ];
 
@@ -54,31 +54,36 @@ export default function Home() {
           dreams of a crown.
         </p>
 
-        <Link
-          href="/play/local"
-          className="group mt-10 inline-flex items-center gap-3 rounded-md border-2 border-gold bg-gradient-to-b from-walnut to-walnut-dark px-8 py-4 font-display text-lg font-bold tracking-wider text-gold-light shadow-[0_0_0_4px_rgba(201,162,39,0.15),0_12px_30px_rgba(0,0,0,0.6)] transition hover:-translate-y-0.5 hover:shadow-[0_0_0_6px_rgba(201,162,39,0.25),0_16px_36px_rgba(0,0,0,0.7)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
-        >
-          <Swords className="h-6 w-6 transition group-hover:rotate-12" aria-hidden="true" />
-          Play Local Hotseat
-        </Link>
+        <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+          <Link
+            href="/play"
+            className="group inline-flex items-center gap-3 rounded-md border-2 border-gold bg-gradient-to-b from-walnut to-walnut-dark px-8 py-4 font-display text-lg font-bold tracking-wider text-gold-light shadow-[0_0_0_4px_rgba(201,162,39,0.15),0_12px_30px_rgba(0,0,0,0.6)] transition hover:-translate-y-0.5 hover:shadow-[0_0_0_6px_rgba(201,162,39,0.25),0_16px_36px_rgba(0,0,0,0.7)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
+          >
+            <Swords className="h-6 w-6 transition group-hover:rotate-12" aria-hidden="true" />
+            Challenge a Rival
+          </Link>
+          <Link
+            href="/play/local"
+            className="inline-flex items-center gap-3 rounded-md border-2 border-gold/50 px-6 py-3.5 font-display text-base font-bold tracking-wider text-parchment transition hover:border-gold hover:text-gold-light focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
+          >
+            <Users className="h-5 w-5" aria-hidden="true" />
+            Play Local Hotseat
+          </Link>
+        </div>
       </section>
 
       {/* Features */}
       <section className="mt-20 grid w-full max-w-4xl gap-4 sm:grid-cols-3" aria-label="Features">
-        {FEATURES.map(({ icon: Icon, title, text, ready }) => (
-          <div
+        {FEATURES.map(({ icon: Icon, title, text, href }) => (
+          <Link
             key={title}
-            className="relative rounded-md border border-gold/25 bg-gradient-to-b from-white/[0.04] to-transparent p-5 text-center"
+            href={href}
+            className="rounded-md border border-gold/25 bg-gradient-to-b from-white/[0.04] to-transparent p-5 text-center transition hover:-translate-y-0.5 hover:border-gold/60"
           >
-            {!ready && (
-              <span className="absolute top-2 right-2 rounded-sm border border-gold/30 px-1.5 py-0.5 font-display text-[0.6rem] tracking-widest text-gold/70 uppercase">
-                Soon
-              </span>
-            )}
             <Icon className="mx-auto h-7 w-7 text-gold" strokeWidth={1.5} aria-hidden="true" />
             <h2 className="mt-3 font-display text-base font-bold text-parchment-light">{title}</h2>
             <p className="mt-1 text-parchment/75">{text}</p>
-          </div>
+          </Link>
         ))}
       </section>
     </main>

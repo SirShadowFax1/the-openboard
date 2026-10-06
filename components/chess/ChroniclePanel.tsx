@@ -1,23 +1,46 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { Color, PieceSymbol } from "chess.js";
-import { Check, Copy, RotateCcw, Swords, Undo2, Volume2, VolumeX } from "lucide-react";
+import { Check, Copy, Swords, Volume2, VolumeX } from "lucide-react";
 import { COLOR_NAME, pieceGlyph } from "@/lib/chess";
 
 type ChroniclePanelProps = {
   turn: Color;
   inCheck: boolean;
   isOver: boolean;
+  /** Subtitle under "The Battle Is Ended". */
+  overHint?: string;
   sanHistory: string[];
   captured: Record<Color, PieceSymbol[]>;
   balance: number;
   pgn: string;
   muted: boolean;
   onToggleMute: () => void;
-  onUndo: () => void;
-  onReset: () => void;
+  /** Shown above the move log, e.g. a draw offer. */
+  notice?: ReactNode;
+  /** Buttons at the foot of the scroll. */
+  actions?: ReactNode;
 };
+
+/** Button styled for the chronicle's action row. `primary` is the walnut-and-gold variant. */
+export function PanelButton({
+  primary = false,
+  className = "",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 font-display text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+        primary
+          ? "border-gold bg-walnut text-parchment-light shadow hover:bg-walnut-dark"
+          : "border-walnut/50 bg-parchment/40 text-ink hover:bg-parchment/70"
+      } ${className}`}
+    />
+  );
+}
 
 const WHITE_GLYPH = "text-parchment-light [text-shadow:0_0_1px_#2b1d12,0_0_1px_#2b1d12,0_1px_1px_#2b1d12]";
 
@@ -60,14 +83,15 @@ export default function ChroniclePanel({
   turn,
   inCheck,
   isOver,
+  overHint = "The final positions are recorded",
   sanHistory,
   captured,
   balance,
   pgn,
   muted,
   onToggleMute,
-  onUndo,
-  onReset,
+  notice,
+  actions,
 }: ChroniclePanelProps) {
   const logRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
@@ -127,7 +151,7 @@ export default function ChroniclePanel({
             </p>
             <p className="text-sm text-ink-soft italic">
               {isOver
-                ? "Undo or reset to fight again"
+                ? overHint
                 : turn === "w"
                   ? "The pale host advances"
                   : "The dark host advances"}
@@ -146,6 +170,8 @@ export default function ChroniclePanel({
           <Graveyard color="w" pieces={captured.w} advantage={Math.max(0, -balance)} />
           <Graveyard color="b" pieces={captured.b} advantage={Math.max(0, balance)} />
         </section>
+
+        {notice}
 
         {/* Move log */}
         <section className="flex min-h-40 flex-1 flex-col gap-1.5">
@@ -188,25 +214,7 @@ export default function ChroniclePanel({
           </div>
         </section>
 
-        {/* Actions */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={sanHistory.length === 0}
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-walnut/50 bg-parchment/40 px-3 py-2 font-display text-sm font-semibold text-ink transition hover:bg-parchment/70 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Undo2 className="h-4 w-4" aria-hidden="true" /> Undo Move
-          </button>
-          <button
-            type="button"
-            onClick={onReset}
-            disabled={sanHistory.length === 0}
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-gold bg-walnut px-3 py-2 font-display text-sm font-semibold text-parchment-light shadow transition hover:bg-walnut-dark disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset Board
-          </button>
-        </div>
+        {actions && <div className="grid grid-cols-2 gap-2">{actions}</div>}
       </div>
       <div className="scroll-rod mx-[-6px]" />
     </aside>

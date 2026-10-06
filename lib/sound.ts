@@ -216,6 +216,13 @@ function playGameOver(ac: AudioContext, out: AudioNode): void {
   bellToll(ac, out, 98, 2.4, 0.75);
 }
 
+/** The sounds for one move: thud or clash, then the horn for check or the bell for game over. */
+export function playMoveSounds(capture: boolean, check: boolean, gameOver: boolean): void {
+  playSound(capture ? "capture" : "move");
+  if (gameOver) playSound("gameover");
+  else if (check) playSound("check");
+}
+
 export function playSound(kind: SoundKind): void {
   if (muted) return;
   const audio = getAudio();

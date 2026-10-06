@@ -35,6 +35,24 @@ A medieval-themed chess club web application. Players have accounts, play games 
 - Enable RLS on every table. Never expose the Supabase `service_role` key to the client.
 - Keep rating and title logic in pure, framework-agnostic TypeScript functions (e.g. `lib/rating.ts`, `lib/titles.ts`) so they're easy to unit-test and mirror in SQL if needed.
 
+## Supabase Setup
+
+- **Env:** `.env.local` (gitignored) holds `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`; `.env.example` is the committed template.
+- **Database:** `supabase/schema.sql` is the source of truth for tables, RLS, triggers and SQL helpers. Apply it in the Supabase SQL editor (it is re-runnable). Keep `elo_new_rating()` / `court_title()` in sync with `lib/rating.ts` / `lib/titles.ts`.
+- **Clients:** `lib/supabase/client.ts` (Client Components), `lib/supabase/server.ts` (Server Components / Actions / Route Handlers, one per request), `lib/supabase/proxy.ts` used by root `proxy.ts` (Next 16's renamed middleware) to refresh the session cookie.
+- **Identity:** on the server use `getSession()` from `lib/profile.ts` (verifies the JWT via `auth.getClaims()`). Never trust `auth.getSession()` on the server.
+- **Profiles:** created by the `on_auth_user_created` trigger from signup metadata `username`. Clients may only update `username`; rating and record columns are writable only by trusted server-side code.
+- **Auth redirects:** email confirmation lands on `/auth/callback?next=...`; add `<site>/**` (e.g. `http://localhost:3000/**`) to Supabase Auth > URL Configuration > Redirect URLs for each environment. Post-login redirects go through `safeNext()` (`lib/safe-redirect.ts`).
+
+## Online Games
+
+- **The database referees.** `supabase/schema.sql` contains a PL/pgSQL chess engine in the internal `chess` schema (move generation, SAN, FEN, mate/draw rules; mirrors chess.js and is verified by perft). Every state change goes through a `security definer` RPC on `public.games`: `create_game`, `join_game`, `submit_move`, `resign_game`, `offer_draw`, `respond_draw`, `claim_timeout`, `abort_game`. Clients have no direct write access to `games` or to rating columns.
+- **Clocks are server-side.** `white_ms` / `black_ms` are the remaining time at the start of the current turn and `turn_started_at` is when it began (null until White's first move). The server deducts elapsed time on each move and decides timeouts; browsers only display and call `claim_timeout` when a clock reaches zero. `server_time()` lets the client correct for clock skew.
+- **Elo payout** happens exactly once, in `chess.finish_game`, using `elo_new_rating()` (same rules as `lib/rating.ts`). Results, before/after ratings, deltas and PGN are stored on the game row.
+- **Realtime:** Postgres Changes on `games` (channel `game-db:<id>`) carry the authoritative row; clients keep the highest `version`. Broadcast on private channel `game:<id>` carries moves instantly (`move`, `resync` events); only seated players may send (RLS on `realtime.messages`). Broadcast is an optimisation: the game must keep working from Postgres Changes alone.
+- **Client:** `components/online/OnlineGame.tsx` shows confirmed moves plus pending (unconfirmed) moves on top, retries `submit_move` while the server reports "board has changed" (opponent's move not yet saved), and resyncs on any other error.
+- **Changing the engine:** keep chess.js parity. Test the SQL locally before shipping (e.g. PGlite with stubbed `auth`/`realtime` schemas: perft counts plus random games compared move-by-move against chess.js).
+
 ## Rating Rules (Elo)
 
 - **Starting rating:** 800 for every new player.
