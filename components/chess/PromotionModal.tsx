@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import type { Color, PieceSymbol } from "chess.js";
-import { AccentTitle } from "@/components/ui/primitives";
 import { button } from "@/lib/ui";
 import Dialog from "./Dialog";
 import { PieceIcon } from "./pieces";
@@ -34,7 +33,7 @@ export default function PromotionModal({ color, onSelect, onCancel }: PromotionM
     <Dialog labelledBy="promotion-title" onClose={onCancel} className="max-w-[25rem] text-center">
       <p className="label text-signal">Promotion</p>
       <h2 id="promotion-title" className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-fg">
-        <AccentTitle text="Raise the pawn" />
+        Choose a piece
       </h2>
       <div className="mt-7 grid grid-cols-4 gap-2">
         {CHOICES.map(({ piece, name, key }) => (

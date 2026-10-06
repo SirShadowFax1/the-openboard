@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <div>
             <p className="label text-ink-2">Eight ranks · one court</p>
             <h2 className="mt-4 max-w-md text-[3.25rem] font-semibold leading-[0.95] tracking-[-0.045em]">
-              Earn your <span className="accent text-[1.06em] text-signal">arms.</span>
+              Earn your arms at the board
             </h2>
             <ul className="mt-10 grid max-w-md grid-cols-4 gap-2">
               {COURT_TITLES.map((t, i) => (

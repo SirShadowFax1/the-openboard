@@ -1,14 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import { CrownMark, ScalesMark, TitleCrest } from "@/components/Heraldry";
 import Dialog from "@/components/chess/Dialog";
 import NumberTicker from "@/components/ui/NumberTicker";
-import { AccentTitle } from "@/components/ui/primitives";
 import { scoreLine } from "@/lib/chess";
-import { describeResult, payoutFor, winnerColor, type GameRow, type Payout, type PlayerInfo, type Side } from "@/lib/online";
+import {
+  describeResult,
+  otherSide,
+  payoutFor,
+  winnerColor,
+  type GameRow,
+  type Payout,
+  type PlayerInfo,
+  type Side,
+} from "@/lib/online";
 import { getCourtTitle } from "@/lib/titles";
 import { button, cx } from "@/lib/ui";
+import PostGameActions from "./PostGameActions";
 
 type OnlineResultModalProps = {
   row: GameRow;
@@ -37,24 +45,32 @@ function Seat({ payout, name, align, isYou }: { payout: Payout | null; name: str
   );
 }
 
-export default function OnlineResultModal({ row, players, mySide, onClose }: OnlineResultModalProps) {
+function ResultActions({ row, players, mySide, onClose }: OnlineResultModalProps) {
+  return (
+    <>
+      <div className="mt-8 grid grid-cols-2 gap-2.5">
+        <PostGameActions row={row} mySide={mySide} opponent={mySide ? players[otherSide(mySide)] : null} />
+      </div>
+      <button type="button" onClick={onClose} className={cx(button({ variant: "ghost", size: "sm" }), "mt-3")}>
+        Review the board
+      </button>
+    </>
+  );
+}
+
+export default function OnlineResultModal(props: OnlineResultModalProps) {
+  const { row, players, mySide, onClose } = props;
+
   if (row.status === "aborted") {
     return (
       <Dialog labelledBy="result-title" onClose={onClose} className="text-center">
         <ScalesMark className="mx-auto h-11 w-11 text-fg-3" />
         <p className="label mt-5 text-fg-3">Aborted · unrated</p>
-        <h2 id="result-title" className="mt-3 text-[2.5rem] font-semibold leading-[1.02] tracking-[-0.035em] text-fg">
-          <AccentTitle text="Called Off" />
+        <h2 id="result-title" className="mt-3 text-[2.25rem] font-semibold leading-[1.02] tracking-[-0.035em] text-fg">
+          Game called off
         </h2>
-        <p className="mt-3 text-sm text-fg-2">Struck from the record. No ratings change.</p>
-        <div className="mt-8 grid gap-2.5 sm:grid-cols-2">
-          <Link href="/play" className={button()}>
-            Find another game
-          </Link>
-          <button type="button" onClick={onClose} className={button({ variant: "secondary" })}>
-            Close
-          </button>
-        </div>
+        <p className="mt-3 text-sm text-fg-2">It ended before both sides had moved. No ratings change.</p>
+        <ResultActions {...props} />
       </Dialog>
     );
   }
@@ -77,8 +93,8 @@ export default function OnlineResultModal({ row, players, mySide, onClose }: Onl
     <Dialog labelledBy="result-title" onClose={onClose} className="max-w-[30rem] text-center" beam>
       <Emblem className="mx-auto h-11 w-11 text-signal" />
       <p className="label mt-5 text-fg-3">{verdict ? `${verdict} · ${label}` : label}</p>
-      <h2 id="result-title" className="mt-3 text-[2.5rem] font-semibold leading-[1.02] tracking-[-0.035em] text-fg">
-        <AccentTitle text={title} />
+      <h2 id="result-title" className="mt-3 text-[2.25rem] font-semibold leading-[1.02] tracking-[-0.035em] text-balance text-fg">
+        {title}
       </h2>
       {subtitle && <p className="mt-2 text-fg-2">{subtitle}</p>}
 
@@ -108,14 +124,7 @@ export default function OnlineResultModal({ row, players, mySide, onClose }: Onl
         </ul>
       )}
 
-      <div className="mt-8 grid gap-2.5 sm:grid-cols-2">
-        <Link href="/play" className={button()}>
-          Find another game
-        </Link>
-        <button type="button" onClick={onClose} className={button({ variant: "secondary" })}>
-          Review the board
-        </button>
-      </div>
+      <ResultActions {...props} />
     </Dialog>
   );
 }

@@ -68,7 +68,7 @@ export default function Scoresheet({ moves, pgn, ply, isLive, onSelect, onLive, 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {rows.length === 0 ? (
           <p className="px-2 py-8 text-center text-sm text-fg-3">
-            No moves yet. <span className="accent text-base text-fg-2">White begins.</span>
+            No moves yet. White to play.
           </p>
         ) : (
           <ol className="font-mono text-[0.8125rem]">

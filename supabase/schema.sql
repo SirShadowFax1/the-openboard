@@ -6,6 +6,9 @@
 --   3. Chess rules engine (schema "chess", internal)
 --   4. Online games (table, RLS, game RPCs, Elo payouts)
 --   5. Realtime (publication + broadcast authorization)
+--   6. Matchmaking (quick-play queue)
+--   7. Friends
+--   8. Challenges (live invites and rematches)
 --
 -- Run in the Supabase dashboard: SQL Editor > New query > paste > Run.
 -- Safe to re-run: objects are created with IF NOT EXISTS / OR REPLACE, and the
@@ -715,6 +718,7 @@ create table if not exists public.games (
   white_id            uuid        references public.profiles (id) on delete set null,
   black_id            uuid        references public.profiles (id) on delete set null,
   time_control        integer     not null,              -- seconds per side, no increment
+  source              text        not null default 'queue', -- 'queue' | 'challenge'
   status              text        not null default 'waiting',
   fen                 text        not null default 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
   moves_uci           text[]      not null default '{}',
@@ -739,7 +743,7 @@ create table if not exists public.games (
   ended_at            timestamptz,
   updated_at          timestamptz not null default now(),
 
-  constraint games_time_control   check (time_control in (180, 300, 600)),
+  constraint games_time_control   check (time_control in (60, 180, 300, 600, 900)),
   constraint games_status         check (status in ('waiting', 'active', 'finished', 'aborted')),
   constraint games_draw_offer     check (draw_offer in ('white', 'black')),
   constraint games_result         check (result in ('white', 'black', 'draw')),
@@ -754,6 +758,13 @@ comment on table public.games is 'Online games. All writes go through the game R
 create index if not exists games_status_created_idx on public.games (status, created_at desc);
 create index if not exists games_white_idx on public.games (white_id);
 create index if not exists games_black_idx on public.games (black_id);
+
+-- Upgrades from earlier versions of this file.
+alter table public.games add column if not exists source text not null default 'queue';
+alter table public.games drop constraint if exists games_time_control;
+alter table public.games add constraint games_time_control check (time_control in (60, 180, 300, 600, 900));
+-- Shared-link challenges are gone; close any that were never taken.
+update public.games set status = 'aborted', ended_at = coalesce(ended_at, now()) where status = 'waiting';
 
 create or replace function public.games_touch()
 returns trigger
@@ -906,93 +917,82 @@ end;
 $$;
 
 
+-- Internal: call off a game whose first moves never came. Each side gets 30 seconds
+-- for their first move (measured from the start, then from White's first move).
+create function chess.abort_if_unstarted(g public.games)
+returns public.games
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if g.status = 'active'
+     and coalesce(cardinality(g.moves_uci), 0) < 2
+     and now() - coalesce(g.turn_started_at, g.started_at, g.created_at) > interval '30 seconds' then
+    update public.games set status = 'aborted', turn_started_at = null, draw_offer = null, ended_at = now()
+    where id = g.id
+    returning * into g;
+  end if;
+  return g;
+end;
+$$;
+
+-- Internal: the game a player is currently in, after settling any that have
+-- run out of time or never started. Null when the player is free.
+create function chess.current_game(p_user uuid)
+returns uuid
+language plpgsql
+set search_path = ''
+as $$
+declare
+  g public.games;
+begin
+  for g in
+    select * from public.games
+    where status = 'active' and (white_id = p_user or black_id = p_user)
+    order by created_at
+    for update
+  loop
+    g := chess.flag_if_expired(chess.abort_if_unstarted(g));
+    if g.status = 'active' then
+      return g.id;
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+
+-- Internal: start a rated game between two free players. Both leave the queue.
+create function chess.start_game(p_white uuid, p_black uuid, p_seconds integer, p_source text)
+returns public.games
+language plpgsql
+set search_path = ''
+as $$
+declare
+  g public.games;
+begin
+  insert into public.games (
+    created_by, white_id, black_id, time_control, source, status, started_at, white_ms, black_ms, positions
+  )
+  values (
+    p_white, p_white, p_black, p_seconds, p_source, 'active', now(), p_seconds * 1000, p_seconds * 1000,
+    array[chess.position_key('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')]
+  )
+  returning * into g;
+  delete from public.match_queue where user_id in (p_white, p_black) and game_id is null;
+  return g;
+end;
+$$;
+
+
 -- -----------------------------------------------------------------------------
 -- Game RPCs (called from the browser with supabase.rpc). Each one locks the
 -- game row, checks who is calling, and returns the updated row.
 -- Error codes PTxxx become HTTP status xxx in the API response.
 -- -----------------------------------------------------------------------------
 
--- Issue a challenge. side: 'white' | 'black' | 'random'.
-create or replace function public.create_game(seconds integer, side text default 'random')
-returns public.games
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  uid uuid := auth.uid();
-  seat text := side;
-  g public.games;
-begin
-  if uid is null then
-    raise exception 'Sign in to issue a challenge.' using errcode = 'PT401';
-  end if;
-  if seconds is null or seconds not in (180, 300, 600) then
-    raise exception 'Choose a time control of 3, 5 or 10 minutes.' using errcode = 'PT422';
-  end if;
-  if seat is null or seat not in ('white', 'black', 'random') then
-    raise exception 'Choose White, Black or Random.' using errcode = 'PT422';
-  end if;
-  if not exists (select 1 from public.profiles where id = uid) then
-    raise exception 'No player profile exists for this account.' using errcode = 'PT422';
-  end if;
-  if seat = 'random' then
-    seat := case when random() < 0.5 then 'white' else 'black' end;
-  end if;
-
-  insert into public.games (created_by, white_id, black_id, time_control, white_ms, black_ms, positions)
-  values (
-    uid,
-    case when seat = 'white' then uid end,
-    case when seat = 'black' then uid end,
-    seconds,
-    seconds * 1000,
-    seconds * 1000,
-    array[chess.position_key('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')]
-  )
-  returning * into g;
-  return g;
-end;
-$$;
-
--- Claim the empty seat of a waiting challenge.
-create or replace function public.join_game(game_id uuid)
-returns public.games
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  uid uuid := auth.uid();
-  g public.games;
-begin
-  if uid is null then
-    raise exception 'Sign in to claim a seat.' using errcode = 'PT401';
-  end if;
-  select * into g from public.games where id = game_id for update;
-  if not found then
-    raise exception 'No such battle.' using errcode = 'PT404';
-  end if;
-  if g.status <> 'waiting' then
-    raise exception 'This seat has already been claimed.' using errcode = 'PT409';
-  end if;
-  if uid = g.white_id or uid = g.black_id then
-    raise exception 'You cannot duel yourself.' using errcode = 'PT409';
-  end if;
-  if not exists (select 1 from public.profiles where id = uid) then
-    raise exception 'No player profile exists for this account.' using errcode = 'PT422';
-  end if;
-
-  update public.games set
-    white_id = coalesce(white_id, uid),
-    black_id = coalesce(black_id, uid),
-    status = 'active',
-    started_at = now()
-  where id = game_id
-  returning * into g;
-  return g;
-end;
-$$;
+-- Games now start from matchmaking or an accepted challenge (sections 6 and 8).
+drop function if exists public.create_game(integer, text);
+drop function if exists public.join_game(uuid);
 
 -- Play a move. ply = number of moves already played (guards against stale or
 -- duplicate submissions). uci: 'e2e4', or 'e7e8q' for promotions.
@@ -1033,6 +1033,12 @@ begin
   end if;
   if uci is null or uci !~ '^[a-h][1-8][a-h][1-8][qrbn]?$' then
     raise exception 'That move is not legal.' using errcode = 'PT422';
+  end if;
+
+  -- A first move more than 30 seconds late aborts the game instead.
+  g := chess.abort_if_unstarted(g);
+  if g.status <> 'active' then
+    return g;
   end if;
 
   -- Server-side clock. Moving after your flag fell loses on time (and the move is discarded).
@@ -1174,7 +1180,8 @@ begin
 end;
 $$;
 
--- Anyone watching may ask the server to check the clock. The server decides.
+-- Anyone watching may ask the server to check the clocks (and the first-move
+-- deadline). The server decides.
 create or replace function public.claim_timeout(game_id uuid)
 returns public.games
 language plpgsql
@@ -1188,7 +1195,7 @@ begin
   if not found then
     raise exception 'No such battle.' using errcode = 'PT404';
   end if;
-  return chess.flag_if_expired(g);
+  return chess.flag_if_expired(chess.abort_if_unstarted(g));
 end;
 $$;
 
@@ -1229,16 +1236,12 @@ stable
 set search_path = ''
 as $$ select now() $$;
 
-revoke execute on function public.create_game(integer, text) from public, anon;
-revoke execute on function public.join_game(uuid) from public, anon;
 revoke execute on function public.submit_move(uuid, integer, text) from public, anon;
 revoke execute on function public.resign_game(uuid) from public, anon;
 revoke execute on function public.offer_draw(uuid) from public, anon;
 revoke execute on function public.respond_draw(uuid, boolean) from public, anon;
 revoke execute on function public.abort_game(uuid) from public, anon;
 revoke execute on function public.games_touch() from public, anon, authenticated;
-grant execute on function public.create_game(integer, text) to authenticated;
-grant execute on function public.join_game(uuid) to authenticated;
 grant execute on function public.submit_move(uuid, integer, text) to authenticated;
 grant execute on function public.resign_game(uuid) to authenticated;
 grant execute on function public.offer_draw(uuid) to authenticated;
@@ -1255,6 +1258,7 @@ grant execute on function public.server_time() to anon, authenticated;
 --     browsers. Anyone may listen (spectators); only the two seated players may
 --     send.
 -- =============================================================================
+-- (The matchmaking, friends and challenges tables are added at the end of this file.)
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
@@ -1296,6 +1300,539 @@ begin
         where 'game:' || g.id::text = (select realtime.topic())
           and (select auth.uid()) in (g.white_id, g.black_id)
       )
+    );
+end;
+$$;
+
+
+-- =============================================================================
+-- 6. Matchmaking
+--   Pick a time control and join the queue. Pairing is atomic (one advisory lock
+--   per time control) and prefers the closest rating. A player who is already
+--   waiting learns of their match through Realtime (their queue row gains a
+--   game_id) or the next heartbeat. Rows not heartbeated for 30 seconds are
+--   treated as gone, so closing the tab drops you from the queue.
+-- =============================================================================
+create table if not exists public.match_queue (
+  user_id      uuid        primary key references public.profiles (id) on delete cascade,
+  time_control integer     not null check (time_control in (60, 180, 300, 600, 900)),
+  rating       integer     not null,
+  joined_at    timestamptz not null default now(),
+  last_seen    timestamptz not null default now(),
+  game_id      uuid        references public.games (id) on delete set null,
+  matched_at   timestamptz
+);
+
+create index if not exists match_queue_waiting_idx
+  on public.match_queue (time_control, joined_at) where game_id is null;
+
+alter table public.match_queue enable row level security;
+
+drop policy if exists "Players see their own queue entry" on public.match_queue;
+create policy "Players see their own queue entry"
+  on public.match_queue
+  for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+revoke insert, update, delete on public.match_queue from anon, authenticated;
+grant select on public.match_queue to authenticated;
+
+-- Join the queue for `seconds` per side. Returns
+--   {status: 'matched', game_id}  paired immediately,
+--   {status: 'queued'}            waiting for an opponent,
+--   {status: 'in_game', game_id}  you already have a live game.
+create or replace function public.join_queue(seconds integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  me public.profiles;
+  busy uuid;
+  candidate public.match_queue;
+  g public.games;
+begin
+  if uid is null then
+    raise exception 'Sign in to play.' using errcode = 'PT401';
+  end if;
+  if seconds is null or seconds not in (60, 180, 300, 600, 900) then
+    raise exception 'Choose a time control.' using errcode = 'PT422';
+  end if;
+  select * into me from public.profiles where id = uid;
+  if not found then
+    raise exception 'No player profile exists for this account.' using errcode = 'PT422';
+  end if;
+
+  busy := chess.current_game(uid);
+  if busy is not null then
+    delete from public.match_queue where user_id = uid;
+    return jsonb_build_object('status', 'in_game', 'game_id', busy);
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('openboard.queue.' || seconds));
+
+  delete from public.match_queue
+  where user_id = uid
+     or (game_id is null and last_seen < now() - interval '30 seconds')
+     or (game_id is not null and matched_at < now() - interval '2 minutes');
+
+  for candidate in
+    select * from public.match_queue q
+    where q.time_control = seconds and q.game_id is null and q.user_id <> uid
+    order by abs(q.rating - me.rating), q.joined_at
+    for update
+  loop
+    if chess.current_game(candidate.user_id) is not null then
+      delete from public.match_queue where user_id = candidate.user_id;
+      continue;
+    end if;
+    if random() < 0.5 then
+      g := chess.start_game(uid, candidate.user_id, seconds, 'queue');
+    else
+      g := chess.start_game(candidate.user_id, uid, seconds, 'queue');
+    end if;
+    -- Tell the waiting player: their row now points at the game (Realtime UPDATE).
+    insert into public.match_queue (user_id, time_control, rating, game_id, matched_at)
+    values (candidate.user_id, seconds, candidate.rating, g.id, now())
+    on conflict (user_id) do update set game_id = excluded.game_id, matched_at = excluded.matched_at;
+    return jsonb_build_object('status', 'matched', 'game_id', g.id);
+  end loop;
+
+  insert into public.match_queue (user_id, time_control, rating) values (uid, seconds, me.rating);
+  return jsonb_build_object('status', 'queued');
+end;
+$$;
+
+-- Keep a queue entry alive, and learn whether it has been matched.
+-- Returns {status: 'queued' | 'matched' | 'none', game_id?}.
+create or replace function public.queue_heartbeat()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  entry public.match_queue;
+begin
+  update public.match_queue set last_seen = now() where user_id = uid returning * into entry;
+  if not found then
+    return jsonb_build_object('status', 'none');
+  end if;
+  if entry.game_id is not null then
+    delete from public.match_queue where user_id = uid;
+    return jsonb_build_object('status', 'matched', 'game_id', entry.game_id);
+  end if;
+  return jsonb_build_object('status', 'queued');
+end;
+$$;
+
+-- Leave the queue. If a match was made in the meantime, it is returned so the
+-- player is not left out of a game that has already started.
+create or replace function public.leave_queue()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  entry public.match_queue;
+begin
+  delete from public.match_queue where user_id = uid returning * into entry;
+  if found and entry.game_id is not null then
+    return jsonb_build_object('status', 'matched', 'game_id', entry.game_id);
+  end if;
+  return jsonb_build_object('status', 'none');
+end;
+$$;
+
+-- Players currently searching, per time control: {"180": 2, "300": 1}.
+create or replace function public.queue_stats()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_object_agg(time_control::text, waiting), '{}'::jsonb)
+  from (
+    select time_control, count(*) as waiting
+    from public.match_queue
+    where game_id is null and last_seen > now() - interval '30 seconds'
+    group by time_control
+  ) counts;
+$$;
+
+
+-- =============================================================================
+-- 7. Friends
+--   One row per pair, in either direction. Pending until the addressee
+--   accepts. Sending a request to someone who already asked you accepts it.
+-- =============================================================================
+create table if not exists public.friendships (
+  requester    uuid        not null references public.profiles (id) on delete cascade,
+  addressee    uuid        not null references public.profiles (id) on delete cascade,
+  status       text        not null default 'pending',
+  created_at   timestamptz not null default now(),
+  responded_at timestamptz,
+  primary key (requester, addressee),
+  constraint friendships_status check (status in ('pending', 'accepted')),
+  constraint friendships_not_self check (requester <> addressee)
+);
+
+create unique index if not exists friendships_pair_key
+  on public.friendships (least(requester, addressee), greatest(requester, addressee));
+create index if not exists friendships_addressee_idx on public.friendships (addressee);
+
+alter table public.friendships enable row level security;
+
+drop policy if exists "Players see their own friendships" on public.friendships;
+create policy "Players see their own friendships"
+  on public.friendships
+  for select
+  to authenticated
+  using ((select auth.uid()) in (requester, addressee));
+
+revoke insert, update, delete on public.friendships from anon, authenticated;
+grant select on public.friendships to authenticated;
+
+-- Returns 'requested', 'accepted' (they had already asked you) or 'already'.
+create or replace function public.send_friend_request(target uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  existing public.friendships;
+begin
+  if uid is null then
+    raise exception 'Sign in to add friends.' using errcode = 'PT401';
+  end if;
+  if target is null or target = uid then
+    raise exception 'You cannot befriend yourself.' using errcode = 'PT422';
+  end if;
+  if not exists (select 1 from public.profiles where id = target) then
+    raise exception 'No such player.' using errcode = 'PT404';
+  end if;
+
+  select * into existing from public.friendships
+  where (requester = uid and addressee = target) or (requester = target and addressee = uid)
+  for update;
+
+  if found then
+    if existing.status = 'accepted' or existing.requester = uid then
+      return 'already';
+    end if;
+    update public.friendships set status = 'accepted', responded_at = now()
+    where requester = target and addressee = uid;
+    return 'accepted';
+  end if;
+
+  insert into public.friendships (requester, addressee) values (uid, target);
+  return 'requested';
+end;
+$$;
+
+create or replace function public.respond_friend_request(requester_id uuid, accept boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Sign in first.' using errcode = 'PT401';
+  end if;
+  if accept then
+    update public.friendships set status = 'accepted', responded_at = now()
+    where requester = requester_id and addressee = uid and status = 'pending';
+  else
+    delete from public.friendships
+    where requester = requester_id and addressee = uid and status = 'pending';
+  end if;
+  if not found then
+    raise exception 'That request is no longer open.' using errcode = 'PT409';
+  end if;
+end;
+$$;
+
+-- Unfriend, withdraw a sent request, or decline a received one.
+create or replace function public.remove_friend(other uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Sign in first.' using errcode = 'PT401';
+  end if;
+  delete from public.friendships
+  where (requester = uid and addressee = other) or (requester = other and addressee = uid);
+end;
+$$;
+
+
+-- =============================================================================
+-- 8. Challenges
+--   A live invite to a friend (or a rematch to your last opponent). It expires
+--   after 60 seconds. Accepting starts the game for both players at once.
+-- =============================================================================
+create table if not exists public.challenges (
+  id           uuid        primary key default gen_random_uuid(),
+  challenger   uuid        not null references public.profiles (id) on delete cascade,
+  challenged   uuid        not null references public.profiles (id) on delete cascade,
+  time_control integer     not null check (time_control in (60, 180, 300, 600, 900)),
+  color        text        not null default 'random',  -- the challenger's colour
+  status       text        not null default 'pending',
+  game_id      uuid        references public.games (id) on delete set null,
+  rematch_of   uuid        references public.games (id) on delete set null,
+  created_at   timestamptz not null default now(),
+  expires_at   timestamptz not null default now() + interval '60 seconds',
+  responded_at timestamptz,
+  constraint challenges_color check (color in ('white', 'black', 'random')),
+  constraint challenges_status check (status in ('pending', 'accepted', 'declined', 'cancelled')),
+  constraint challenges_not_self check (challenger <> challenged)
+);
+
+create index if not exists challenges_challenged_idx on public.challenges (challenged, status, created_at desc);
+create index if not exists challenges_challenger_idx on public.challenges (challenger, status, created_at desc);
+
+alter table public.challenges enable row level security;
+
+drop policy if exists "Players see their own challenges" on public.challenges;
+create policy "Players see their own challenges"
+  on public.challenges
+  for select
+  to authenticated
+  using ((select auth.uid()) in (challenger, challenged));
+
+revoke insert, update, delete on public.challenges from anon, authenticated;
+grant select on public.challenges to authenticated;
+
+-- Internal: accept a pending challenge and start its game.
+create function chess.accept_challenge(c public.challenges)
+returns public.challenges
+language plpgsql
+set search_path = ''
+as $$
+declare
+  g public.games;
+  challenger_white boolean;
+  busy uuid;
+begin
+  if c.expires_at < now() then
+    raise exception 'That challenge has expired.' using errcode = 'PT409';
+  end if;
+  busy := chess.current_game(c.challenged);
+  if busy is not null then
+    raise exception 'Finish your current game first.' using errcode = 'PT409';
+  end if;
+  busy := chess.current_game(c.challenger);
+  if busy is not null then
+    raise exception 'Your opponent is in another game.' using errcode = 'PT409';
+  end if;
+
+  challenger_white := case c.color when 'white' then true when 'black' then false else random() < 0.5 end;
+  if challenger_white then
+    g := chess.start_game(c.challenger, c.challenged, c.time_control, 'challenge');
+  else
+    g := chess.start_game(c.challenged, c.challenger, c.time_control, 'challenge');
+  end if;
+
+  update public.challenges set status = 'accepted', game_id = g.id, responded_at = now()
+  where id = c.id
+  returning * into c;
+  return c;
+end;
+$$;
+
+-- Challenge a friend, or rematch the opponent of `rematch_of`. If they have
+-- already challenged you to the same time control, the game starts at once.
+create or replace function public.send_challenge(
+  target uuid,
+  seconds integer,
+  color text default 'random',
+  rematch_of uuid default null
+)
+returns public.challenges
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  allowed boolean;
+  mirror public.challenges;
+  c public.challenges;
+begin
+  if uid is null then
+    raise exception 'Sign in to challenge players.' using errcode = 'PT401';
+  end if;
+  if target is null or target = uid then
+    raise exception 'You cannot challenge yourself.' using errcode = 'PT422';
+  end if;
+  if seconds is null or seconds not in (60, 180, 300, 600, 900) then
+    raise exception 'Choose a time control.' using errcode = 'PT422';
+  end if;
+  if color is null or color not in ('white', 'black', 'random') then
+    raise exception 'Choose White, Black or Random.' using errcode = 'PT422';
+  end if;
+
+  allowed := exists (
+    select 1 from public.friendships
+    where status = 'accepted'
+      and ((requester = uid and addressee = target) or (requester = target and addressee = uid))
+  ) or (
+    rematch_of is not null and exists (
+      select 1 from public.games
+      where id = rematch_of and status in ('finished', 'aborted')
+        and ((white_id = uid and black_id = target) or (white_id = target and black_id = uid))
+    )
+  );
+  if not allowed then
+    raise exception 'You can challenge friends, or rematch your last opponent.' using errcode = 'PT403';
+  end if;
+  if chess.current_game(uid) is not null then
+    raise exception 'Finish your current game first.' using errcode = 'PT409';
+  end if;
+
+  -- They already asked for the same game: accept theirs.
+  select * into mirror from public.challenges
+  where challenger = target and challenged = uid and status = 'pending'
+    and time_control = seconds and expires_at > now()
+  order by created_at desc
+  limit 1
+  for update;
+  if found then
+    return chess.accept_challenge(mirror);
+  end if;
+
+  update public.challenges set status = 'cancelled', responded_at = now()
+  where challenger = uid and challenged = target and status = 'pending';
+
+  insert into public.challenges (challenger, challenged, time_control, color, rematch_of)
+  values (uid, target, seconds, color, rematch_of)
+  returning * into c;
+  return c;
+end;
+$$;
+
+create or replace function public.respond_challenge(challenge_id uuid, accept boolean)
+returns public.challenges
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  c public.challenges;
+begin
+  select * into c from public.challenges where id = challenge_id for update;
+  if not found or c.challenged is distinct from uid then
+    raise exception 'No such challenge.' using errcode = 'PT404';
+  end if;
+  if c.status <> 'pending' then
+    raise exception 'That challenge is no longer open.' using errcode = 'PT409';
+  end if;
+  if not accept then
+    update public.challenges set status = 'declined', responded_at = now()
+    where id = c.id
+    returning * into c;
+    return c;
+  end if;
+  return chess.accept_challenge(c);
+end;
+$$;
+
+create or replace function public.cancel_challenge(challenge_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.challenges set status = 'cancelled', responded_at = now()
+  where id = challenge_id and challenger = auth.uid() and status = 'pending';
+end;
+$$;
+
+revoke execute on function public.join_queue(integer) from public, anon;
+revoke execute on function public.queue_heartbeat() from public, anon;
+revoke execute on function public.leave_queue() from public, anon;
+revoke execute on function public.send_friend_request(uuid) from public, anon;
+revoke execute on function public.respond_friend_request(uuid, boolean) from public, anon;
+revoke execute on function public.remove_friend(uuid) from public, anon;
+revoke execute on function public.send_challenge(uuid, integer, text, uuid) from public, anon;
+revoke execute on function public.respond_challenge(uuid, boolean) from public, anon;
+revoke execute on function public.cancel_challenge(uuid) from public, anon;
+grant execute on function public.join_queue(integer) to authenticated;
+grant execute on function public.queue_heartbeat() to authenticated;
+grant execute on function public.leave_queue() to authenticated;
+grant execute on function public.send_friend_request(uuid) to authenticated;
+grant execute on function public.respond_friend_request(uuid, boolean) to authenticated;
+grant execute on function public.remove_friend(uuid) to authenticated;
+grant execute on function public.send_challenge(uuid, integer, text, uuid) to authenticated;
+grant execute on function public.respond_challenge(uuid, boolean) to authenticated;
+grant execute on function public.cancel_challenge(uuid) to authenticated;
+grant execute on function public.queue_stats() to anon, authenticated;
+
+-- Realtime for the social tables (queue matches, friend requests, challenges).
+do $$
+declare
+  t text;
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    return;
+  end if;
+  foreach t in array array['match_queue', 'friendships', 'challenges'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end;
+$$;
+
+-- Presence on the private channel 'club:presence': every signed-in member shares that
+-- they are online (and whether they are searching or playing) and sees who else is.
+do $$
+begin
+  if to_regclass('realtime.messages') is null then
+    raise notice 'realtime.messages not found; skipping presence policies.';
+    return;
+  end if;
+
+  drop policy if exists "Members can see who is online" on realtime.messages;
+  create policy "Members can see who is online"
+    on realtime.messages
+    for select
+    to authenticated
+    using (
+      realtime.messages.extension = 'presence'
+      and (select realtime.topic()) = 'club:presence'
+    );
+
+  drop policy if exists "Members can share their presence" on realtime.messages;
+  create policy "Members can share their presence"
+    on realtime.messages
+    for insert
+    to authenticated
+    with check (
+      realtime.messages.extension = 'presence'
+      and (select realtime.topic()) = 'club:presence'
     );
 end;
 $$;

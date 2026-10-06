@@ -1,21 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Chess } from "chess.js";
-import { ArrowDownUp, Check, Copy, Flag, Handshake, Palette, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDownUp, Flag, Handshake, Palette, Volume2, VolumeX, X } from "lucide-react";
 import ChessBoardView from "@/components/chess/ChessBoardView";
 import GameShell, { IconButton, RailActions, RailHeader, RailNotice } from "@/components/chess/GameShell";
 import PlayerStrip from "@/components/chess/PlayerStrip";
 import Scoresheet from "@/components/chess/Scoresheet";
+import { useLive } from "@/components/live/LiveProvider";
 import { playMoveSounds, playSound, setMuted } from "@/lib/audio";
 import { useBoardTheme } from "@/lib/board-theme";
 import { capturedPieces, materialBalance, scoreLine, type MoveInput } from "@/lib/chess";
 import {
   buildGameFromUci,
   describeResult,
+  FIRST_MOVE_SECONDS,
   GAME_COLUMNS,
   moveToUci,
   otherSide,
@@ -29,9 +30,10 @@ import {
 } from "@/lib/online";
 import { createClient } from "@/lib/supabase/client";
 import { getCourtTitle } from "@/lib/titles";
-import { button } from "@/lib/ui";
+import { button, cx } from "@/lib/ui";
 import { useGameShortcuts, useHistoryView } from "@/lib/use-game-view";
 import OnlineResultModal from "./OnlineResultModal";
+import PostGameActions from "./PostGameActions";
 
 /**
  * A move shown before the database has confirmed it: our own move while the RPC
@@ -108,10 +110,9 @@ type OnlineGameProps = {
   initialGame: GameRow;
   initialPlayers: PlayerInfo[];
   userId: string | null;
-  shareUrl: string;
 };
 
-export default function OnlineGame({ initialGame, initialPlayers, userId, shareUrl }: OnlineGameProps) {
+export default function OnlineGame({ initialGame, initialPlayers, userId }: OnlineGameProps) {
   const gameId = initialGame.id;
   const router = useRouter();
   const [{ row, pending }, dispatch] = useReducer(reducer, { row: initialGame, pending: [] });
@@ -124,12 +125,12 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   const [busy, setBusy] = useState(false);
   const [confirmResign, setConfirmResign] = useState(false);
   const [resultDismissed, setResultDismissed] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [muted, setMutedState] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
 
   const mySide = seatOf(row, userId);
+  const { syncGame } = useLive();
   const orientation: Side = flipped ? otherSide(mySide ?? "white") : (mySide ?? "white");
 
   // ---- Derived position and clocks ---------------------------------------------------------
@@ -154,6 +155,12 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   const whiteMs = clockBase.white - (clockRunning && sideToMove === "white" ? elapsed : 0);
   const blackMs = clockBase.black - (clockRunning && sideToMove === "black" ? elapsed : 0);
   const sideToMoveMs = sideToMove === "white" ? whiteMs : blackMs;
+
+  // Each side has a short window for their first move; miss it and the game is called off.
+  const awaitingFirstMove = row.status === "active" && displayMoves.length < 2;
+  const firstMoveFrom = clockBase.startedAt ?? row.started_at ?? row.created_at;
+  const firstMoveLeftMs =
+    awaitingFirstMove && now !== null ? Date.parse(firstMoveFrom) + FIRST_MOVE_SECONDS * 1000 - (now + offset) : null;
 
   // ---- Server sync helpers ------------------------------------------------------------------
   const resync = useCallback(async () => {
@@ -268,10 +275,12 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
     lastStatus.current = row.status;
   }, [row.status, row.termination, router]);
 
-  // When the side to move runs out of time, ask the server to rule on it.
+  // When the side to move runs out of time (or misses the first-move window), ask the server to rule.
   const lastClaim = useRef(0);
   useEffect(() => {
-    if (!clockRunning || sideToMoveMs > 0) return;
+    const flagged = clockRunning && sideToMoveMs <= 0;
+    const unstarted = firstMoveLeftMs !== null && firstMoveLeftMs <= 0;
+    if (!flagged && !unstarted) return;
     const at = Date.now();
     if (at - lastClaim.current < 1500) return;
     lastClaim.current = at;
@@ -280,7 +289,12 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
       .then(({ data }) => {
         if (data) dispatch({ type: "adopt", row: data as GameRow });
       });
-  }, [clockRunning, sideToMoveMs, gameId]);
+  }, [clockRunning, sideToMoveMs, firstMoveLeftMs, gameId]);
+
+  // Keep the site-wide "your game is on" state (nav pill, presence) in step with this board.
+  useEffect(() => {
+    if (mySide) syncGame(gameId, row.status === "active");
+  }, [mySide, gameId, row.status, syncGame]);
 
   // Resign needs a second click within a few seconds.
   useEffect(() => {
@@ -288,12 +302,6 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
     const id = setTimeout(() => setConfirmResign(false), 4000);
     return () => clearTimeout(id);
   }, [confirmResign]);
-
-  useEffect(() => {
-    if (!copied) return;
-    const id = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(id);
-  }, [copied]);
 
   // ---- Actions ------------------------------------------------------------------------------
   async function submit(move: PendingMove) {
@@ -349,15 +357,6 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
     End: history.live,
   });
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-    } catch {
-      // Clipboard unavailable; the link is visible to copy by hand.
-    }
-  }
-
   // ---- Render -------------------------------------------------------------------------------
   const seats: Record<Side, PlayerInfo | null> = {
     white: row.white_id ? (players[row.white_id] ?? null) : null,
@@ -393,7 +392,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
 
   const opponent = mySide ? seats[otherSide(mySide)] : null;
   let status: string;
-  if (row.status === "waiting") status = "Waiting for an opponent";
+  if (row.status === "waiting") status = "Not started";
   else if (row.status === "aborted") status = "Called off · unrated";
   else if (finished) {
     const { label } = describeResult(row);
@@ -403,34 +402,37 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   else if (mySide) status = `${opponent?.username ?? "Your opponent"} is thinking`;
   else status = `${sideToMove === "white" ? "White" : "Black"} to move${game.inCheck() ? " · check" : ""}`;
 
-  const canAbort = row.status === "waiting" || (row.status === "active" && row.moves_uci.length < 2);
+  const canAbort = row.status === "active" && row.moves_uci.length < 2;
   const opponentOffer = mySide !== null && row.draw_offer === otherSide(mySide);
   const ownOffer = mySide !== null && row.draw_offer === mySide;
-  const isCreator = userId !== null && row.created_by === userId;
-  const emptySeat = row.white_id ? "black" : "white";
 
   let noticeBlock: React.ReactNode = null;
-  if (row.status === "waiting" && isCreator) {
+  if (awaitingFirstMove && firstMoveLeftMs !== null) {
+    const seconds = Math.max(0, Math.ceil(firstMoveLeftMs / 1000));
+    const mine = mySide === sideToMove;
     noticeBlock = (
       <RailNotice>
-        <p className="shimmer text-[0.9375rem] font-semibold">Waiting for a rival…</p>
-        <p className="mt-1">Share the link. The game begins when someone takes the other seat.</p>
-        <div className="border-beam mt-3 flex items-center gap-1 rounded-xl border border-line-strong bg-night py-1 pl-3 pr-1">
-          <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg-2" title={shareUrl}>
-            {shareUrl}
+        <span className="flex items-center justify-between gap-3">
+          <span className={cx("font-medium", mine ? "text-fg" : "text-fg-2")}>
+            {mine
+              ? "Your first move"
+              : mySide
+                ? `Waiting for ${opponent?.username ?? "your opponent"} to move`
+                : "Waiting for the first moves"}
           </span>
-          <button type="button" onClick={copyLink} className={button({ variant: "ghost", size: "sm" })}>
-            {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2} /> : <Copy className="h-3.5 w-3.5" strokeWidth={2} />}
-            {copied ? "Copied" : "Copy link"}
-          </button>
-        </div>
-      </RailNotice>
-    );
-  } else if (row.status === "waiting") {
-    noticeBlock = (
-      <RailNotice>
-        <p className="text-[0.9375rem] font-semibold text-fg">An open challenge</p>
-        <p className="mt-1">Take the {emptySeat} pieces to accept. The game is rated.</p>
+          <span className={cx("font-mono text-sm tabular-nums", mine && seconds <= 10 ? "text-signal" : "text-fg-2")}>
+            0:{String(seconds).padStart(2, "0")}
+          </span>
+        </span>
+        <span className="mt-2.5 block h-[3px] overflow-hidden rounded-full bg-line" aria-hidden="true">
+          <span
+            className={cx("block h-full origin-left transition-transform duration-100 ease-linear", mine ? "bg-signal" : "bg-fg-3")}
+            style={{ transform: `scaleX(${Math.min(1, Math.max(0, firstMoveLeftMs / (FIRST_MOVE_SECONDS * 1000)))})` }}
+          />
+        </span>
+        <span className="mt-2 block text-xs text-fg-3">
+          {mine ? "Move in time, or the game is called off unrated." : "If no move comes in time, the game is called off."}
+        </span>
       </RailNotice>
     );
   } else if (row.status === "active" && opponentOffer) {
@@ -469,32 +471,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   }
 
   let actions: React.ReactNode = null;
-  if (row.status === "waiting") {
-    if (isCreator) {
-      actions = (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => callRpc("abort_game")}
-          className={`${button({ variant: "secondary", size: "sm" })} col-span-2`}
-        >
-          Withdraw challenge
-        </button>
-      );
-    } else if (userId) {
-      actions = (
-        <button type="button" disabled={busy} onClick={() => callRpc("join_game")} className={`${button()} col-span-2`}>
-          Take the {emptySeat} pieces
-        </button>
-      );
-    } else {
-      actions = (
-        <Link href={`/login?next=${encodeURIComponent(`/play/${gameId}`)}`} className={`${button()} col-span-2`}>
-          Sign in to accept
-        </Link>
-      );
-    }
-  } else if (row.status === "active" && mySide) {
+  if (row.status === "active" && mySide) {
     actions = (
       <>
         <button
@@ -534,11 +511,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
       </>
     );
   } else if (over) {
-    actions = (
-      <Link href="/play" className={`${button({ size: "sm" })} col-span-2`}>
-        Find another game
-      </Link>
-    );
+    actions = <PostGameActions row={row} mySide={mySide} opponent={opponent} size="sm" />;
   }
 
   const winner = winnerColor(row);
@@ -547,18 +520,14 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
     <>
       <GameShell
         board={
-          <div className={row.status === "waiting" ? "opacity-60 saturate-[0.65]" : undefined}>
-            <ChessBoardView
-              id={`online-${gameId}`}
-              game={history.shown}
-              theme={theme}
-              orientation={orientation}
-              movableColor={
-                row.status === "active" && mySide && history.isLive ? (mySide === "white" ? "w" : "b") : null
-              }
-              onMove={handleMove}
-            />
-          </div>
+          <ChessBoardView
+            id={`online-${gameId}`}
+            game={history.shown}
+            theme={theme}
+            orientation={orientation}
+            movableColor={row.status === "active" && mySide && history.isLive ? (mySide === "white" ? "w" : "b") : null}
+            onMove={handleMove}
+          />
         }
         top={strip(otherSide(orientation))}
         bottom={strip(orientation)}

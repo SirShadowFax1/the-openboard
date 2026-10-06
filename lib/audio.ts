@@ -5,6 +5,8 @@
  *   lib/audio-synthesis.ts, slightly different on every play.
  * - check: a short, muted brass call with a small bell overtone.
  * - gameover: a deep bronze bell, tolled twice.
+ * - start: a knock on the board and a small bright bell: the game is on.
+ * - notify: a hand bell struck twice, rising: someone is asking for you.
  *
  * Everything plays through one small, wood-panelled "room" (a synthesized convolution
  * reverb), so the sounds share a space instead of floating in a vacuum.
@@ -12,7 +14,7 @@
 
 import { createRandom, renderCapture, renderMove, renderRoom } from "@/lib/audio-synthesis";
 
-export type SoundKind = "move" | "capture" | "check" | "gameover";
+export type SoundKind = "move" | "capture" | "check" | "gameover" | "start" | "notify";
 
 type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
@@ -32,6 +34,11 @@ const random = createRandom();
 
 export function setMuted(value: boolean): void {
   muted = value;
+}
+
+/** Start the audio engine during a click, so sounds triggered later (a match found) can play. */
+export function primeAudio(): void {
+  if (!muted) getEngine();
 }
 
 export function isMuted(): boolean {
@@ -199,6 +206,25 @@ function playGameOver(e: Engine): void {
   bellToll(e, 98, 2.5, 0.72);
 }
 
+/** A small hand bell: a bright prime with a high tierce and twelfth, quick to fade. */
+function handBell(e: Engine, base: number, start: number, level: number): void {
+  tone(e, { freq: base, start, attack: 0.002, peak: 0.075 * level, decay: 0.95 });
+  tone(e, { freq: base + 1.1, start, attack: 0.002, peak: 0.04 * level, decay: 0.8 });
+  tone(e, { freq: base * 2.4, start, attack: 0.002, peak: 0.028 * level, decay: 0.42 });
+  tone(e, { freq: base * 3, start, attack: 0.002, peak: 0.016 * level, decay: 0.28 });
+  burst(e, { freq: 3800, q: 2, start, peak: 0.03 * level, decay: 0.015 });
+}
+
+function playStart(e: Engine): void {
+  playSamples(e, renderMove(e.ctx.sampleRate, random));
+  handBell(e, 1174.7, 0.09, 0.9);
+}
+
+function playNotify(e: Engine): void {
+  handBell(e, 880, 0, 0.75);
+  handBell(e, 1318.5, 0.14, 1);
+}
+
 export function playSound(kind: SoundKind): void {
   if (muted) return;
   const e = getEngine();
@@ -215,6 +241,12 @@ export function playSound(kind: SoundKind): void {
       break;
     case "gameover":
       playGameOver(e);
+      break;
+    case "start":
+      playStart(e);
+      break;
+    case "notify":
+      playNotify(e);
       break;
   }
 }

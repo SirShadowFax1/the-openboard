@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, LogOut } from "lucide-react";
+import { signOut } from "@/app/login/actions";
 import { TitleCrest } from "@/components/Heraldry";
 import NumberTicker from "@/components/ui/NumberTicker";
 import Reveal from "@/components/ui/Reveal";
@@ -71,6 +72,13 @@ export default function ProfileView({ profile, recent }: { profile: Profile; rec
           </p>
         </div>
       </header>
+
+      {/* The nav has no room for this on phones. */}
+      <form action={signOut} className="mt-8 sm:hidden">
+        <button type="submit" className={button({ variant: "secondary", size: "sm" })}>
+          <LogOut className="h-3.5 w-3.5" strokeWidth={2} /> Sign out
+        </button>
+      </form>
 
       <Reveal className="mt-12">
         <div className="flex items-baseline justify-between gap-4 text-sm">

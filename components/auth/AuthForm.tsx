@@ -54,7 +54,7 @@ export default function AuthForm({
       <div className="text-center" role="status">
         <BrandMark className="mx-auto h-10 w-10 text-fg" />
         <h1 className="mt-7 text-4xl font-semibold tracking-[-0.04em] text-fg">
-          Check your <span className="accent text-[1.08em] text-signal">inbox.</span>
+          Check your inbox
         </h1>
         <p className="mt-4 text-[0.9375rem] leading-relaxed text-fg-2">{signUpState.message}</p>
         <button type="button" onClick={() => setMode("signin")} className={`${button({ variant: "secondary" })} mt-8`}>
@@ -67,15 +67,7 @@ export default function AuthForm({
   return (
     <div>
       <h1 className="text-[2.75rem] font-semibold leading-none tracking-[-0.045em] text-fg">
-        {mode === "signin" ? (
-          <>
-            Welcome <span className="accent text-[1.08em] text-signal">back.</span>
-          </>
-        ) : (
-          <>
-            Join the <span className="accent text-[1.08em] text-signal">club.</span>
-          </>
-        )}
+        {mode === "signin" ? "Welcome back" : "Join the club"}
       </h1>
       <p className="mt-3 text-[0.9375rem] text-fg-2">
         {mode === "signin" ? "Sign in to take your seat at the board." : "Every member begins as a Squire, rated 800."}

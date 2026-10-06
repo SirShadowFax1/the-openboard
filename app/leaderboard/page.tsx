@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Footer from "@/components/Footer";
 import { TitleCrest } from "@/components/Heraldry";
+import FriendToggle from "@/components/live/FriendToggle";
 import NumberTicker from "@/components/ui/NumberTicker";
 import Reveal from "@/components/ui/Reveal";
 import SpotlightCard from "@/components/ui/SpotlightCard";
@@ -94,7 +95,7 @@ export default async function LeaderboardPage() {
               {String(rows.length).padStart(2, "0")} members
             </p>
             <h1 className="mt-5 text-[clamp(2.75rem,6vw,5rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-fg">
-              The Royal <span className="accent text-[1.06em] text-signal">Court.</span>
+              The Royal Court
             </h1>
             <p className="mt-5 max-w-lg text-[1.0625rem] leading-relaxed text-fg-2">
               Members ranked by Elo. Titles are won at the board, and lost there too.
@@ -103,9 +104,7 @@ export default async function LeaderboardPage() {
 
           {rows.length === 0 ? (
             <div className="mt-14 rounded-[22px] border border-dashed border-line-strong px-6 py-16 text-center">
-              <p className="text-xl font-semibold tracking-[-0.02em] text-fg">
-                The court has yet to <span className="accent text-[1.08em]">convene.</span>
-              </p>
+              <p className="text-xl font-semibold tracking-[-0.02em] text-fg">The court has yet to convene</p>
               <Link href="/play" className={`${button({ variant: "secondary" })} mt-6`}>
                 Play the first rated game
               </Link>
@@ -165,6 +164,7 @@ export default async function LeaderboardPage() {
                                   </p>
                                   <p className="mt-0.5 text-xs text-fg-3">{title}</p>
                                 </div>
+                                <FriendToggle player={p} className="ml-auto shrink-0" />
                               </div>
                             </td>
                             <td className="py-3.5 pr-4 text-right font-mono text-[0.9375rem] font-semibold text-fg">{p.rating}</td>

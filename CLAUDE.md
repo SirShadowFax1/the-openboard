@@ -15,7 +15,7 @@ A medieval-themed chess club web application. Players have accounts, play games 
 - **Backend:** Supabase (BaaS)
   - **Supabase Auth** for player accounts and sessions.
   - **Supabase Postgres** for profiles, games, and rating history.
-  - **Supabase Realtime** for live game moves, presence, and lobby updates.
+  - **Supabase Realtime** for live game moves, presence, matchmaking and invites.
 
 ### Installed versions (check these before relying on older docs)
 
@@ -46,12 +46,27 @@ A medieval-themed chess club web application. Players have accounts, play games 
 
 ## Online Games
 
-- **The database referees.** `supabase/schema.sql` contains a PL/pgSQL chess engine in the internal `chess` schema (move generation, SAN, FEN, mate/draw rules; mirrors chess.js and is verified by perft). Every state change goes through a `security definer` RPC on `public.games`: `create_game`, `join_game`, `submit_move`, `resign_game`, `offer_draw`, `respond_draw`, `claim_timeout`, `abort_game`. Clients have no direct write access to `games` or to rating columns.
+- **The database referees.** `supabase/schema.sql` contains a PL/pgSQL chess engine in the internal `chess` schema (move generation, SAN, FEN, mate/draw rules; mirrors chess.js and is verified by perft). Every state change goes through a `security definer` RPC on `public.games`: `submit_move`, `resign_game`, `offer_draw`, `respond_draw`, `claim_timeout`, `abort_game`. Clients have no direct write access to `games` or to rating columns.
+- **Games start from the queue or a challenge, never from a link.** `chess.start_game` (internal) seats both players and starts the game at once; only `join_queue` and an accepted challenge call it. `games.source` records which (`queue` | `challenge`). There is no local/hotseat mode and no shareable open-seat game.
+- **First-move window.** Each side has 30 seconds (`FIRST_MOVE_SECONDS`) for their first move, counted from the start and then from White's first move. `chess.abort_if_unstarted` aborts (unrated) a game that misses it; `submit_move` and `claim_timeout` both apply it, and the game room counts it down and calls `claim_timeout` at zero. `chess.current_game(user)` settles stale games before deciding whether a player is free.
 - **Clocks are server-side.** `white_ms` / `black_ms` are the remaining time at the start of the current turn and `turn_started_at` is when it began (null until White's first move). The server deducts elapsed time on each move and decides timeouts; browsers only display and call `claim_timeout` when a clock reaches zero. `server_time()` lets the client correct for clock skew.
 - **Elo payout** happens exactly once, in `chess.finish_game`, using `elo_new_rating()` (same rules as `lib/rating.ts`). Results, before/after ratings, deltas and PGN are stored on the game row.
 - **Realtime:** Postgres Changes on `games` (channel `game-db:<id>`) carry the authoritative row; clients keep the highest `version`. Broadcast on private channel `game:<id>` carries moves instantly (`move`, `resync` events); only seated players may send (RLS on `realtime.messages`). Broadcast is an optimisation: the game must keep working from Postgres Changes alone.
-- **Client:** `components/online/OnlineGame.tsx` shows confirmed moves plus pending (unconfirmed) moves on top, retries `submit_move` while the server reports "board has changed" (opponent's move not yet saved), and resyncs on any other error.
+- **Client:** `components/online/OnlineGame.tsx` shows confirmed moves plus pending (unconfirmed) moves on top, retries `submit_move` while the server reports "board has changed" (opponent's move not yet saved), and resyncs on any other error. After the game, `PostGameActions` offers a rematch (a challenge with `rematch_of`, colours reversed) and "New <clock>" (straight back into the queue).
 - **Changing the engine:** keep chess.js parity. Test the SQL locally before shipping (e.g. PGlite with stubbed `auth`/`realtime` schemas: perft counts plus random games compared move-by-move against chess.js).
+
+## Live Club (matchmaking, friends, challenges)
+
+Schema sections 6 to 8. All writes go through `security definer` RPCs; the tables are select-only (own rows) under RLS and are in the `supabase_realtime` publication.
+
+- **Time controls:** 1+0 Bullet, 3+0 and 5+0 Blitz, 10+0 and 15+0 Rapid (`TIME_CONTROLS` in `lib/online.ts`; the SQL checks the same five values in `games`, `match_queue` and `challenges`).
+- **Quick play (`match_queue`):** `join_queue(seconds)` pairs atomically (one advisory lock per clock) with the nearest rating waiting, or queues you. The waiting player learns of the match when their queue row gains a `game_id` (Realtime) or from `queue_heartbeat()` (every 8 s; entries not seen for 30 s are never paired). `leave_queue()` returns the game if a match beat the cancel. `queue_stats()` (public) counts players waiting per clock.
+- **Friends (`friendships`):** one row per pair, `pending` until the addressee accepts. `send_friend_request` (asking someone who already asked you accepts it), `respond_friend_request`, `remove_friend` (unfriend, withdraw or decline).
+- **Challenges (`challenges`):** live invites that expire after 60 s. `send_challenge(target, seconds, color, rematch_of)` works for accepted friends, or as a rematch of a finished game between the two; a mirror challenge already pending is accepted at once. `respond_challenge` starts the game (both players must be free); `cancel_challenge` withdraws.
+- **Presence:** private Realtime channel `club:presence` (members only, policies on `realtime.messages`), keyed by user id, payload `{ username, rating, status: online | searching | playing, game }`.
+- **Client:** `components/live/LiveProvider.tsx` wraps the app (keyed by player in `app/layout.tsx`) and owns presence, the queue (a search survives navigation; a keepalive `leave_queue` fires when the tab closes), challenges, friends and notices. Read it with `useLive()`. UI: `LiveToasts` (invites with a 60 s fuse, notices; held back during your own game), `LiveStatus` (nav pill, or a bar under the nav on phones), `ChallengeDialog`, `ChallengeButton`, `FriendToggle`; pages `/play` (`QuickPlay`, `FriendsPanel`, `LiveGames`) and `/friends` (`FriendsBoard`). Pure types and helpers are in `lib/live.ts`.
+- **Realtime caveat:** Postgres Changes filters do not deliver another player's DELETEs, so friend lists also refresh on focus and every minute, and outgoing challenges are polled while pending.
+- **Testing:** test SQL changes locally (PGlite with stubbed `auth`/`realtime` schemas) before asking for the schema to be re-run in Supabase.
 
 ## Rating Rules (Elo)
 
@@ -88,20 +103,20 @@ New players (800) start as **Squire**.
 
 A design-engineered chess club. Two worlds, like a chessboard: **ink** (the app) and **paper** (editorial sections, footer, login panel), plus one signal colour, **vermilion** (the falling flag). Tokens live in `app/globals.css` (`@theme`).
 
-- **Palette:** ink surfaces `night` < `panel` < `raised` < `hover`; text `fg` > `fg-2` > `fg-3`; hairlines `line`, `line-strong`. Paper: `paper`, `paper-2`, `paper-3`, text `ink`, `ink-2`, hairline `paper-line`. `signal` for the primary action, the accent word, check and low time; `win` for gains.
-- **Type:** Instrument Sans for everything (headlines 600 with tight tracking, around -0.045em at display sizes). Each headline may carry **one** italic serif accent word (`accent` utility, Instrument Serif, usually `text-signal`). All chess data is mono (JetBrains Mono): notation, clocks, ratings, coordinates, counters. `label` is the uppercase mono label.
+- **Palette:** ink surfaces `night` < `panel` < `raised` < `hover`; text `fg` > `fg-2` > `fg-3`; hairlines `line`, `line-strong`. Paper: `paper`, `paper-2`, `paper-3`, text `ink`, `ink-2`, hairline `paper-line`. `signal` for the primary action, eyebrows, check, live states and low time; `win` for gains and online presence.
+- **Type:** one sans family, Instrument Sans, for every headline and sentence. Headlines are weight 600 with tight tracking (around -0.045em at display sizes), `text-balance`, sentence case, one colour, and usually no closing full stop. No serif, no italic flourishes, no coloured accent words: emphasis comes from size, weight and space. Vary the shape of headlines (statements, short imperatives, names) instead of repeating one rhythm. All chess data is mono (JetBrains Mono): notation, clocks, ratings, coordinates, counters. `label` is the uppercase mono label (eyebrows are `label text-signal`).
 - **Buttons:** `button()` in `lib/ui.ts`. Keycaps with a hard bottom edge that press down on `:active` (`primary` vermilion, `paper`, `secondary`, `ghost`, `danger`). One primary per view.
-- **Motion primitives** (`components/ui/`): `SpotlightCard` (pointer-follow light), `NumberTicker` (counts on first view), `Reveal` (blur-fade on scroll), `SegmentedControl` (radio group with sliding thumb), `LiveDot`, `AccentTitle`. CSS: `.border-beam`, `.shimmer`, `checker-field`, `animate-marquee`. Everything respects `prefers-reduced-motion`.
+- **Motion primitives** (`components/ui/`): `SpotlightCard` (pointer-follow light), `NumberTicker` (counts on first view), `Reveal` (blur-fade on scroll), `SegmentedControl` (radio group with sliding thumb), `LiveDot`, `PlayerAvatar` (crest tile with a presence dot). CSS: `.border-beam`, `.shimmer`, `.sonar` (searching rings), `checker-field`, `animate-marquee`, `animate-toast`. Everything respects `prefers-reduced-motion`.
 - **Board:** `ChessBoardView` takes a `BoardTheme` from `lib/board-theme.ts` (Graphite default, Walnut, Tournament, Glacier; remembered per browser, `T` cycles). Rounded board, mono coordinates in the corner squares, amber last move, vermilion check.
 - **Game room:** `GameShell` (board + one rail; phones stack opponent, board, you, rail), `PlayerStrip` (crest tile, mono rating, clock plate with a time bar), `Scoresheet` (mono, click a move to view that position). `lib/use-game-view.ts` provides history browsing and shortcuts: ←/→/Home/End, F flip, M mute, T theme.
 - **Heraldry:** `components/Heraldry.tsx`. Each court title bears a heraldic ordinary (Peasant plain, Townsguard pale, Page bend, Squire chevron, Knight cross, Baron saltire; Duke fess with coronet; Grand Monarch quarterly with crown). `BrandMark` is the club's quarterly arms with vermilion quarters.
-- **Home:** `ScrollyHero` replays the Immortal Game as the page scrolls (four chapters, section rail), then the openings marquee, the paper bento with live stats, a closing CTA and the paper `Footer`.
-- **Never:** gradient or glowing text, more than one accent word per headline, generic icon sets for heraldry, unverified quotes. Lucide icons are for UI controls only.
-- **Copy:** heraldic voice in headlines and proclamations ("The Crown Falls", "White Claims the Realm"); plain, courteous language for controls, labels and errors ("Offer draw", "That username is taken."). UI copy is sentence case.
+- **Home:** `ScrollyHero` replays the Immortal Game as the page scrolls (four chapters: the club, quick play, friends, the court; section rail), then the openings marquee, the paper bento with live stats, a closing CTA and the paper `Footer`.
+- **Never:** gradient or glowing text, italic or serif display type, accent words, generic icon sets for heraldry, unverified quotes. Lucide icons are for UI controls only.
+- **Copy:** heraldic voice in proclamations ("The crown falls", "White takes the realm"); plain, courteous language for controls, labels and errors ("Offer draw", "That username is taken."). All UI copy is sentence case.
 
 ## Sound
 
-`lib/audio.ts` plays everything through one synthesized room (convolution reverb). Move and capture are physically modelled wooden impacts rendered in `lib/audio-synthesis.ts` (pure functions, randomised per hit): a contact pulse exciting damped board and piece modes, with a constant loss factor (tau = 1 / (pi f eta)). A capture is a piece-on-piece clack fused ~17 ms ahead of a heavier strike. When tuning, measure rather than guess: render with the synthesis functions in Node and check level, spectral balance and decay.
+`lib/audio.ts` plays everything through one synthesized room (convolution reverb). Kinds: `move`, `capture`, `check`, `gameover` (bronze bell), `start` (a knock and a small bell as a game begins) and `notify` (a rising hand bell for invites). Call `primeAudio()` inside a click when a sound will follow later without one (the matchmaking queue). Move and capture are physically modelled wooden impacts rendered in `lib/audio-synthesis.ts` (pure functions, randomised per hit): a contact pulse exciting damped board and piece modes, with a constant loss factor (tau = 1 / (pi f eta)). A capture is a piece-on-piece clack fused ~17 ms ahead of a heavier strike. When tuning, measure rather than guess: render with the synthesis functions in Node and check level, spectral balance and decay.
 
 ## Conventions
 

@@ -1,3 +1,6 @@
+import { TitleCrest } from "@/components/Heraldry";
+import type { PresenceStatus } from "@/lib/live";
+import { getCourtTitle } from "@/lib/titles";
 import { cx } from "@/lib/ui";
 
 /** A pulsing dot for anything live. */
@@ -11,16 +14,44 @@ export function LiveDot({ tone = "win", className }: { tone?: "win" | "signal"; 
   );
 }
 
+const PRESENCE_COLOR: Record<PresenceStatus, string> = {
+  online: "bg-win",
+  searching: "bg-[#e9b949]",
+  playing: "bg-signal",
+  offline: "bg-fg-3/60",
+};
+
 /**
- * A headline whose last word is set in the italic serif: "The Crown *Falls*".
- * The serif runs a little small beside the sans, so it is scaled up to match.
+ * A player's crest on a paper tile, with a presence dot in the corner when `status` is given.
+ * The crest follows the rating, so it always shows the current court title.
  */
-export function AccentTitle({ text, className }: { text: string; className?: string }) {
-  const cut = text.lastIndexOf(" ");
-  if (cut < 0) return <span className={cx("accent", className)}>{text}</span>;
+export function PlayerAvatar({
+  rating,
+  status,
+  size = "md",
+  className,
+}: {
+  rating: number;
+  status?: PresenceStatus;
+  size?: "sm" | "md" | "lg";
+  className?: string;
+}) {
+  const box = size === "lg" ? "h-11 w-11 rounded-[13px]" : size === "sm" ? "h-7 w-7 rounded-[8px]" : "h-9 w-9 rounded-[10px]";
+  const crest = size === "lg" ? "h-6 w-6" : size === "sm" ? "h-4 w-4" : "h-5 w-5";
   return (
-    <span className={className}>
-      {text.slice(0, cut)} <span className="accent text-[1.08em]">{text.slice(cut + 1)}</span>
+    <span className={cx("relative inline-flex shrink-0", className)}>
+      <span className={cx("flex items-center justify-center bg-paper text-ink", box)}>
+        <TitleCrest title={getCourtTitle(rating).name} className={crest} />
+      </span>
+      {status && (
+        <span
+          className={cx(
+            "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-panel",
+            PRESENCE_COLOR[status],
+          )}
+          aria-hidden="true"
+        />
+      )}
     </span>
   );
 }

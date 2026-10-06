@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
-import { Instrument_Sans, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import { HeraldryDefs } from "@/components/Heraldry";
 import NavBar from "@/components/NavBar";
+import LiveProvider from "@/components/live/LiveProvider";
+import { getSession } from "@/lib/profile";
 import "./globals.css";
 
 const sans = Instrument_Sans({
   variable: "--font-instrument-sans",
   subsets: ["latin"],
-});
-
-const serif = Instrument_Serif({
-  variable: "--font-instrument-serif",
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
 });
 
 const mono = JetBrains_Mono({
@@ -26,13 +21,20 @@ export const metadata: Metadata = {
   description: "A chess club for rated games, live clocks, and a court of titles earned at the board.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const session = await getSession();
+  const profile = session?.profile ?? null;
+  const me = profile ? { id: profile.id, username: profile.username, rating: profile.rating } : null;
+
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable} h-full antialiased`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <HeraldryDefs />
-        <NavBar />
-        {children}
+        {/* Keyed by player, so signing in or out starts the live state afresh. */}
+        <LiveProvider key={me?.id ?? "guest"} me={me}>
+          <NavBar />
+          {children}
+        </LiveProvider>
       </body>
     </html>
   );

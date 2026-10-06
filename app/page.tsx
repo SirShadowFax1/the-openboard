@@ -6,6 +6,7 @@ import OpeningsMarquee from "@/components/home/OpeningsMarquee";
 import ScrollProgress from "@/components/home/ScrollProgress";
 import ScrollyHero from "@/components/home/ScrollyHero";
 import Reveal from "@/components/ui/Reveal";
+import { getSession } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
 import { button } from "@/lib/ui";
 
@@ -26,7 +27,7 @@ async function loadStats(): Promise<ClubStats> {
 }
 
 export default async function Home() {
-  const stats = await loadStats();
+  const [stats, session] = await Promise.all([loadStats(), getSession()]);
 
   return (
     <main className="flex-1">
@@ -39,19 +40,32 @@ export default async function Home() {
         <div className="checker-field pointer-events-none absolute inset-0" aria-hidden="true" />
         <Reveal className="relative mx-auto flex w-full max-w-[84rem] flex-col items-center px-5 py-28 text-center lg:px-8 lg:py-36">
           <p className="label text-fg-3">1. e4 · your move</p>
-          <h2 className="mt-5 text-[clamp(3rem,8vw,7rem)] font-semibold leading-[0.92] tracking-[-0.05em] text-fg">
-            Pull up a <span className="accent text-[1.06em] text-signal">chair.</span>
+          <h2 className="mt-5 max-w-[12em] text-[clamp(2.75rem,7vw,6rem)] font-semibold leading-[0.95] tracking-[-0.05em] text-balance text-fg">
+            Pull up a chair
           </h2>
           <p className="mt-6 max-w-md text-[1.0625rem] leading-relaxed text-fg-2">
             Every member begins as a Squire, rated 800. The rest is decided at the board.
           </p>
           <div className="mt-10 flex flex-wrap justify-center gap-3">
-            <Link href="/login?mode=register" className={button({ size: "lg" })}>
-              Join the club <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
-            </Link>
-            <Link href="/play/local" className={button({ variant: "secondary", size: "lg" })}>
-              Play local hotseat
-            </Link>
+            {session ? (
+              <>
+                <Link href="/play" className={button({ size: "lg" })}>
+                  Play now <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+                </Link>
+                <Link href="/friends" className={button({ variant: "secondary", size: "lg" })}>
+                  Find friends
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link href="/login?mode=register" className={button({ size: "lg" })}>
+                  Join the club <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+                </Link>
+                <Link href="/play" className={button({ variant: "secondary", size: "lg" })}>
+                  Find a game
+                </Link>
+              </>
+            )}
           </div>
         </Reveal>
       </section>

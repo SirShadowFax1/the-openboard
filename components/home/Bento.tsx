@@ -18,13 +18,11 @@ export type ClubStats = {
 const CARD = "h-full rounded-[22px] border border-paper-line bg-paper-2 p-6 sm:p-7";
 const SPOT = "rgb(240 90 53 / 0.1)";
 
-function CardHead({ tag, title, accent }: { tag: string; title: string; accent: string }) {
+function CardHead({ tag, title }: { tag: string; title: string }) {
   return (
     <>
       <p className="label text-ink-2">{tag}</p>
-      <h3 className="mt-3 text-[1.625rem] font-semibold leading-[1.05] tracking-[-0.035em] text-ink">
-        {title} <span className="accent text-[1.08em]">{accent}</span>
-      </h3>
+      <h3 className="mt-3 text-[1.625rem] font-semibold leading-[1.08] tracking-[-0.035em] text-balance text-ink">{title}</h3>
     </>
   );
 }
@@ -43,8 +41,8 @@ export default function Bento({ stats }: { stats: ClubStats }) {
       <div className="mx-auto w-full max-w-[84rem] px-5 py-24 lg:px-8 lg:py-32">
         <Reveal className="max-w-2xl">
           <p className="label text-ink-2">The club, engineered</p>
-          <h2 className="mt-4 text-[clamp(2.5rem,5vw,4.25rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
-            Everything a serious game <span className="accent text-[1.06em] text-signal">deserves.</span>
+          <h2 className="mt-4 text-[clamp(2.5rem,5vw,4.25rem)] font-semibold leading-[0.98] tracking-[-0.045em] text-balance">
+            Built for games that count
           </h2>
         </Reveal>
 
@@ -53,7 +51,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
             <SpotlightCard spot={SPOT} className={CARD}>
               <div className="grid gap-8 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:items-end">
                 <div>
-                  <CardHead tag="01 · Live clocks" title="Kept by the" accent="house." />
+                  <CardHead tag="01 · Live clocks" title="Time kept by the house" />
                   <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink-2">
                     Time runs on the server. Your browser only shows it, so a slow connection never costs you a second.
                   </p>
@@ -65,7 +63,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
 
           <Reveal className="lg:col-span-2" delay={80}>
             <SpotlightCard spot={SPOT} className={CARD}>
-              <CardHead tag="02 · Elo" title="Settled" accent="instantly." />
+              <CardHead tag="02 · Elo" title="Settled the moment it ends" />
               <p className="mt-6 font-mono text-[3.25rem] font-semibold leading-none tracking-[-0.05em]">
                 <NumberTicker value={1042} from={800} duration={1800} />
               </p>
@@ -77,7 +75,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
 
           <Reveal className="lg:col-span-2">
             <SpotlightCard spot={SPOT} className={CARD}>
-              <CardHead tag="03 · Referee" title="Every move" accent="checked." />
+              <CardHead tag="03 · Referee" title="Every move checked" />
               <ul className="mt-6 space-y-1.5 font-mono text-[0.75rem]">
                 {REFEREE_LOG.map(([uci, verdict, ok], i) => (
                   <li key={i} className="flex items-center gap-3 rounded-lg bg-paper px-3 py-2">
@@ -92,7 +90,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
 
           <Reveal className="lg:col-span-4" delay={80}>
             <SpotlightCard spot={SPOT} className={CARD}>
-              <CardHead tag="04 · Court titles" title="Eight ranks, one" accent="court." />
+              <CardHead tag="04 · Court titles" title="Eight ranks to climb" />
               <ul className="mt-7 grid grid-cols-4 gap-2 sm:grid-cols-8">
                 {COURT_TITLES.map((t) => (
                   <li
@@ -111,7 +109,9 @@ export default function Bento({ stats }: { stats: ClubStats }) {
           <Reveal className="lg:col-span-3">
             <SpotlightCard spot={SPOT} className={CARD}>
               <div className="flex items-start justify-between gap-4">
-                <CardHead tag="05 · Standings" title="The Royal" accent="Court." />
+                <div>
+                  <CardHead tag="05 · Standings" title="The Royal Court" />
+                </div>
                 <Link href="/leaderboard" className="rounded-full border border-paper-line p-2 transition-colors hover:bg-paper" aria-label="Open the leaderboard">
                   <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
                 </Link>
@@ -135,7 +135,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
 
           <Reveal className="lg:col-span-3" delay={80}>
             <SpotlightCard spot={SPOT} className={cx(CARD, "flex flex-col")}>
-              <CardHead tag="06 · The lists" title="Watch it" accent="live." />
+              <CardHead tag="06 · Quick play" title="Paired in seconds" />
               <div className="mt-6 flex flex-1 items-end justify-between gap-6">
                 <div>
                   <p className="flex items-center gap-2.5 font-mono text-[3.25rem] font-semibold leading-none tracking-[-0.05em]">
@@ -149,7 +149,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
                   href="/play"
                   className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-ink px-4 text-sm font-semibold text-paper shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] duration-[90ms] active:translate-y-[3px] active:shadow-none"
                 >
-                  Open the lists <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
+                  Find a game <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
                 </Link>
               </div>
             </SpotlightCard>

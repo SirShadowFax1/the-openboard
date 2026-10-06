@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Chess, type PieceSymbol, type Square } from "chess.js";
 import { proclaim, type Ending, type MoveInput } from "@/lib/chess";
 import { getCourtTitle } from "@/lib/titles";
@@ -5,6 +6,7 @@ import { getCourtTitle } from "@/lib/titles";
 export type Side = "white" | "black";
 export type GameStatus = "waiting" | "active" | "finished" | "aborted";
 export type Termination = Ending;
+export type GameSource = "queue" | "challenge";
 
 /** Row shape of public.games (supabase/schema.sql). */
 export type GameRow = {
@@ -13,6 +15,8 @@ export type GameRow = {
   white_id: string | null;
   black_id: string | null;
   time_control: number;
+  /** How the game was made: paired by the queue, or an accepted challenge. */
+  source: GameSource;
   status: GameStatus;
   fen: string;
   moves_uci: string[];
@@ -40,19 +44,69 @@ export type PlayerInfo = { id: string; username: string; rating: number };
 
 /** Columns the client reads (everything except the internal repetition keys). */
 export const GAME_COLUMNS =
-  "id, created_by, white_id, black_id, time_control, status, fen, moves_uci, moves_san, white_ms, black_ms, " +
+  "id, created_by, white_id, black_id, time_control, source, status, fen, moves_uci, moves_san, white_ms, black_ms, " +
   "turn_started_at, draw_offer, result, termination, pgn, white_rating_before, white_rating_after, white_elo_delta, " +
   "black_rating_before, black_rating_after, black_elo_delta, version, created_at, started_at, ended_at";
 
+/** The clocks on offer, all without increment. Mirrors the checks in supabase/schema.sql. */
 export const TIME_CONTROLS = [
+  { seconds: 60, name: "Bullet", minutes: 1 },
   { seconds: 180, name: "Blitz", minutes: 3 },
-  { seconds: 300, name: "Rapid", minutes: 5 },
-  { seconds: 600, name: "Classical", minutes: 10 },
+  { seconds: 300, name: "Blitz", minutes: 5 },
+  { seconds: 600, name: "Rapid", minutes: 10 },
+  { seconds: 900, name: "Rapid", minutes: 15 },
 ] as const;
 
+export type TimeControl = (typeof TIME_CONTROLS)[number];
+export type TimeControlSeconds = TimeControl["seconds"];
+
+export const DEFAULT_TIME_CONTROL: TimeControlSeconds = 300;
+
+export function isTimeControl(seconds: number): seconds is TimeControlSeconds {
+  return TIME_CONTROLS.some((t) => t.seconds === seconds);
+}
+
+/** "5+0". */
+export function clockLabel(seconds: number): string {
+  return `${Math.round(seconds / 60)}+0`;
+}
+
+/** "Blitz 5+0". */
 export function timeControlLabel(seconds: number): string {
   const tc = TIME_CONTROLS.find((t) => t.seconds === seconds);
-  return tc ? `${tc.name} ${tc.minutes}+0` : `${Math.round(seconds / 60)}+0`;
+  return tc ? `${tc.name} ${clockLabel(seconds)}` : clockLabel(seconds);
+}
+
+/** Seconds each side has to make their first move before the game is called off. */
+export const FIRST_MOVE_SECONDS = 30;
+
+/** A game in progress, for the gallery lists. */
+export type LiveGame = {
+  id: string;
+  time_control: number;
+  moves_uci: string[];
+  white: PlayerInfo | null;
+  black: PlayerInfo | null;
+};
+
+const LIVE_GAME_COLUMNS =
+  "id, time_control, moves_uci, " +
+  "white:profiles!games_white_id_fkey(id, username, rating), black:profiles!games_black_id_fkey(id, username, rating)";
+
+/**
+ * Games in progress from the last day (anything older is almost certainly abandoned).
+ * Works with the browser or the server Supabase client. Null if the query failed.
+ */
+export async function loadLiveGames(supabase: SupabaseClient, limit = 8): Promise<LiveGame[] | null> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data } = await supabase
+    .from("games")
+    .select(LIVE_GAME_COLUMNS)
+    .eq("status", "active")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return (data as unknown as LiveGame[] | null) ?? null;
 }
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

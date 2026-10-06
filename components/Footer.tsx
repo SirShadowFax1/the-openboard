@@ -5,8 +5,8 @@ const COLUMNS: Array<[string, Array<[string, string]>]> = [
   [
     "Play",
     [
-      ["The lists", "/play"],
-      ["Local hotseat", "/play/local"],
+      ["Quick play", "/play"],
+      ["Friends", "/friends"],
     ],
   ],
   [

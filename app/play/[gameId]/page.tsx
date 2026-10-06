@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import OnlineGame from "@/components/online/OnlineGame";
 import { getSession } from "@/lib/profile";
@@ -8,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Rated Game · The OpenBoard",
-  description: "A rated game at The OpenBoard. Take the empty seat, or watch from the gallery.",
+  description: "A rated game at The OpenBoard, live. Watch from the gallery.",
 };
 
 export default async function OnlineGamePage({ params }: PageProps<"/play/[gameId]">) {
@@ -26,9 +25,6 @@ export default async function OnlineGamePage({ params }: PageProps<"/play/[gameI
     : { data: [] };
 
   const session = await getSession();
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
 
   return (
     <main className="flex flex-1 flex-col">
@@ -38,7 +34,6 @@ export default async function OnlineGamePage({ params }: PageProps<"/play/[gameI
         initialGame={game}
         initialPlayers={(players ?? []) as PlayerInfo[]}
         userId={session?.userId ?? null}
-        shareUrl={`${proto}://${host}/play/${gameId}`}
       />
     </main>
   );

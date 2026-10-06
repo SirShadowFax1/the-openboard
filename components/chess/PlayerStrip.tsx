@@ -48,7 +48,7 @@ export default function PlayerStrip({ color, name, title, rating, taken, lead, t
 
       <div className="min-w-0 flex-1">
         <p className="flex items-baseline gap-2 text-[0.9375rem] font-semibold leading-tight tracking-[-0.01em]">
-          <span className={cx("truncate", name ? "text-fg" : "font-normal italic text-fg-3")}>{name ?? "Open seat"}</span>
+          <span className={cx("truncate", name ? "text-fg" : "font-normal text-fg-3")}>{name ?? "…"}</span>
           {rating !== null && rating !== undefined && (
             <span className="shrink-0 font-mono text-xs font-medium text-fg-3">{rating}</span>
           )}

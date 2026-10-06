@@ -11,8 +11,7 @@ import { button, cx } from "@/lib/ui";
 
 type Chapter = {
   tag: string;
-  lead: string;
-  accent: string;
+  title: string;
   body: string;
   points?: string[];
   cta?: "start" | "court";
@@ -21,30 +20,26 @@ type Chapter = {
 const CHAPTERS: Chapter[] = [
   {
     tag: "A chess club",
-    lead: "The game of",
-    accent: "kings.",
-    body: "Rated games against real rivals, clocks kept by the house, and a court of titles you earn one result at a time.",
+    title: "Chess for people who keep score",
+    body: "Rated games against real players, clocks kept by the house, and a court of titles you earn one result at a time.",
     cta: "start",
   },
   {
-    tag: "Refereed",
-    lead: "Every move,",
-    accent: "refereed.",
-    body: "The house checks each move before your opponent ever sees it. Illegal, stale and out-of-turn moves never land.",
-    points: ["Legality checked on the server", "Mate, stalemate and draws ruled for you"],
+    tag: "Quick play",
+    title: "Pick a clock. We’ll find your opponent.",
+    body: "Choose anything from one-minute bullet to fifteen-minute rapid and join the queue. You’re paired with the nearest rating waiting, usually within seconds.",
+    points: ["Bullet 1+0 · Blitz 3+0, 5+0 · Rapid 10+0, 15+0", "Every game rated, every move refereed"],
   },
   {
-    tag: "The clock",
-    lead: "Clocks that never",
-    accent: "lie.",
-    body: "Time is kept on the server, not in your browser. When a flag falls, it falls fairly, for both of you.",
-    points: ["Blitz 3+0 · Rapid 5+0 · Classical 10+0", "Timeouts ruled by the house"],
+    tag: "Friends",
+    title: "Your rivals are one click away",
+    body: "Add the players you like to face and see when they’re online. A challenge reaches them wherever they are on the site, and a rematch is one button after the game.",
+    points: ["Live invites with accept and decline", "Rematch with colours reversed"],
   },
   {
     tag: "The court",
-    lead: "Climb the",
-    accent: "court.",
-    body: "Every rated result moves your Elo the moment the game ends. Rise from Peasant to Grand Monarch and bear the arms of your title.",
+    title: "Rise from Peasant to Grand Monarch",
+    body: "Every rated result moves your Elo the moment the game ends, and your title follows your rating. Eight ranks, each with its own arms.",
     cta: "court",
   },
 ];
@@ -154,8 +149,8 @@ export default function ScrollyHero() {
                       <span className="h-px w-8 bg-line-strong" />
                       {c.tag}
                     </p>
-                    <Heading className="mt-4 text-[clamp(2.5rem,6.4vw,5.75rem)] lg:mt-5 font-semibold leading-[0.95] tracking-[-0.045em] text-fg">
-                      {c.lead} <span className="accent text-[1.06em] text-signal">{c.accent}</span>
+                    <Heading className="mt-4 max-w-[13em] text-[clamp(2.375rem,5.2vw,4.75rem)] font-semibold leading-[0.98] tracking-[-0.045em] text-balance text-fg lg:mt-5">
+                      {c.title}
                     </Heading>
                     <p className="mt-4 max-w-md text-base leading-relaxed text-fg-2 lg:mt-6 lg:text-[1.0625rem]">{c.body}</p>
                     {c.points && (
@@ -171,10 +166,10 @@ export default function ScrollyHero() {
                     {c.cta === "start" && (
                       <div className="mt-7 flex flex-wrap gap-2.5 lg:mt-9 lg:gap-3">
                         <Link href="/play" className={`${button()} sm:h-[3.25rem] sm:px-7 sm:text-[0.9375rem]`}>
-                          Challenge a rival <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+                          Play now <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
                         </Link>
-                        <Link href="/play/local" className={`${button({ variant: "secondary" })} sm:h-[3.25rem] sm:px-7 sm:text-[0.9375rem]`}>
-                          Play local hotseat
+                        <Link href="/friends" className={`${button({ variant: "secondary" })} sm:h-[3.25rem] sm:px-7 sm:text-[0.9375rem]`}>
+                          Find friends
                         </Link>
                       </div>
                     )}
