@@ -8,10 +8,12 @@ type DialogProps = {
   onClose?: () => void;
   children: ReactNode;
   className?: string;
+  /** A beam of light circles the panel (for results). */
+  beam?: boolean;
 };
 
-/** A quiet modal: dimmed room behind, one panel in front. Escape or a click outside closes it. */
-export default function Dialog({ labelledBy, onClose, children, className }: DialogProps) {
+/** A modal panel over a dimmed, blurred room. Escape or a click outside closes it. */
+export default function Dialog({ labelledBy, onClose, children, className, beam = false }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export default function Dialog({ labelledBy, onClose, children, className }: Dia
 
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-[#060504]/75 p-5 backdrop-blur-[3px]"
+      className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-black/65 p-5 backdrop-blur-[6px]"
       onClick={onClose}
     >
       <div
@@ -36,7 +38,8 @@ export default function Dialog({ labelledBy, onClose, children, className }: Dia
         aria-labelledby={labelledBy}
         tabIndex={-1}
         className={cx(
-          "w-full max-w-[28rem] animate-rise rounded-md border border-rule-strong bg-panel px-7 py-9 shadow-[0_40px_120px_-30px_rgb(0_0_0/0.9)] outline-none sm:px-10",
+          "w-full max-w-[28rem] animate-rise rounded-[22px] border border-line-strong bg-panel px-7 py-8 shadow-[0_50px_120px_-30px_rgb(0_0_0/0.95)] outline-none sm:px-9",
+          beam && "border-beam",
           className,
         )}
         onClick={(e) => e.stopPropagation()}

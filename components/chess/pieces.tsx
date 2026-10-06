@@ -3,10 +3,10 @@
 import type { Color, PieceSymbol } from "chess.js";
 import { defaultPieces, type PieceRenderObject } from "react-chessboard";
 
-const IVORY = "#f2ebdd";
-const EBONY = "#221c17";
+const IVORY = "#f7f3ea";
+const EBONY = "#25272c";
 // A short contact shadow makes the pieces sit on the board instead of floating over it.
-const SHADOW = "drop-shadow(0 1.5px 1px rgb(0 0 0 / 0.38))";
+const SHADOW = "drop-shadow(0 1.5px 1.2px rgb(0 0 0 / 0.32))";
 
 type PieceProps = Parameters<PieceRenderObject[string]>[0];
 

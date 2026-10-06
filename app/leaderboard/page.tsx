@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Footer from "@/components/Footer";
 import { TitleCrest } from "@/components/Heraldry";
+import NumberTicker from "@/components/ui/NumberTicker";
+import Reveal from "@/components/ui/Reveal";
+import SpotlightCard from "@/components/ui/SpotlightCard";
 import { getSession, type Profile } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
 import { getCourtTitle } from "@/lib/titles";
@@ -12,9 +16,56 @@ export const metadata: Metadata = {
 };
 
 const LIMIT = 100;
-const ROMAN = ["I", "II", "III"];
 
 type Row = Pick<Profile, "id" | "username" | "rating" | "games_played" | "wins" | "losses" | "draws">;
+
+function winRate(p: Row) {
+  return p.games_played ? Math.round((p.wins / p.games_played) * 100) : null;
+}
+
+/** Second, first, third: the classic podium order. */
+function Podium({ rows, me }: { rows: Row[]; me: string | null }) {
+  const order = [rows[1], rows[0], rows[2]].map((p, i) => ({ p, rank: [2, 1, 3][i] })).filter((x) => x.p);
+  // Bases aligned, heights stepped: first place stands tallest.
+  const heights: Record<number, string> = { 1: "sm:pb-16", 2: "sm:pb-9", 3: "sm:pb-6" };
+  return (
+    <div className="mt-14 grid gap-3 sm:grid-cols-3 sm:items-end">
+      {order.map(({ p, rank }, i) => {
+        const title = getCourtTitle(p.rating).name;
+        return (
+          <Reveal key={p.id} delay={i * 90} className={cx(rank === 1 && "order-first sm:order-none")}>
+            <SpotlightCard
+              className={cx(
+                "relative overflow-hidden rounded-[22px] border bg-panel px-6 pb-6 pt-7 text-center",
+                heights[rank],
+                rank === 1 ? "border-signal/50 border-beam" : "border-line",
+              )}
+            >
+              <span className="label absolute left-5 top-5 text-fg-3">0{rank}</span>
+              {p.id === me && <span className="label absolute right-5 top-5 text-signal">You</span>}
+              <span
+                className={cx(
+                  "mx-auto flex h-16 w-16 items-center justify-center rounded-2xl",
+                  rank === 1 ? "bg-signal text-white" : "bg-paper text-ink",
+                )}
+              >
+                <TitleCrest title={title} className="h-8 w-8" />
+              </span>
+              <p className="mt-4 truncate text-lg font-semibold tracking-[-0.02em] text-fg">{p.username}</p>
+              <p className="label mt-1 text-fg-3">{title}</p>
+              <p className="mt-5 font-mono text-[2.5rem] font-semibold leading-none tracking-[-0.05em] text-fg">
+                <NumberTicker value={p.rating} from={800} duration={1400} />
+              </p>
+              <p className="mt-2 font-mono text-xs text-fg-3">
+                {p.wins}W · {p.losses}L · {p.draws}D
+              </p>
+            </SpotlightCard>
+          </Reveal>
+        );
+      })}
+    </div>
+  );
+}
 
 export default async function LeaderboardPage() {
   const supabase = await createClient();
@@ -32,110 +83,122 @@ export default async function LeaderboardPage() {
   const me = session?.userId ?? null;
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-12 lg:py-16">
-      <header className="max-w-2xl animate-rise">
-        <p className="eyebrow">Standings</p>
-        <h1 className="mt-4 font-serif text-[3.25rem] font-medium leading-[1] tracking-[-0.01em] text-bone sm:text-[4rem]">
-          The Royal Court
-        </h1>
-        <p className="mt-5 text-[1.0625rem] leading-relaxed text-ash">
-          Members ranked by Elo. Titles are won at the board, and lost there too.
-        </p>
-      </header>
+    <main className="flex flex-1 flex-col">
+      <div className="relative">
+        <div className="checker-field pointer-events-none absolute inset-0 h-[30rem]" aria-hidden="true" />
+        <div className="relative mx-auto w-full max-w-5xl px-5 pb-24 pt-14 lg:pt-20">
+          <header className="max-w-3xl animate-rise">
+            <p className="label flex items-center gap-3 text-fg-3">
+              <span className="text-signal">Standings</span>
+              <span className="h-px w-8 bg-line-strong" />
+              {String(rows.length).padStart(2, "0")} members
+            </p>
+            <h1 className="mt-5 text-[clamp(2.75rem,6vw,5rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-fg">
+              The Royal <span className="accent text-[1.06em] text-signal">Court.</span>
+            </h1>
+            <p className="mt-5 max-w-lg text-[1.0625rem] leading-relaxed text-fg-2">
+              Members ranked by Elo. Titles are won at the board, and lost there too.
+            </p>
+          </header>
 
-      {rows.length === 0 ? (
-        <div className="mt-14 border-t border-rule py-14 text-center">
-          <p className="font-serif text-2xl italic text-smoke">The court has yet to convene.</p>
-          <Link href="/play" className={`${button({ variant: "secondary" })} mt-6`}>
-            Play the first rated game
-          </Link>
+          {rows.length === 0 ? (
+            <div className="mt-14 rounded-[22px] border border-dashed border-line-strong px-6 py-16 text-center">
+              <p className="text-xl font-semibold tracking-[-0.02em] text-fg">
+                The court has yet to <span className="accent text-[1.08em]">convene.</span>
+              </p>
+              <Link href="/play" className={`${button({ variant: "secondary" })} mt-6`}>
+                Play the first rated game
+              </Link>
+            </div>
+          ) : (
+            <>
+              <Podium rows={rows} me={me} />
+
+              <Reveal className="mt-10">
+                <div className="overflow-hidden rounded-[22px] border border-line bg-panel">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="label border-b border-line text-fg-3">
+                        <th scope="col" className="w-16 py-3.5 pl-5 font-medium">
+                          Rank
+                        </th>
+                        <th scope="col" className="py-3.5 pr-4 font-medium">
+                          Member
+                        </th>
+                        <th scope="col" className="py-3.5 pr-4 text-right font-medium">
+                          Elo
+                        </th>
+                        <th scope="col" className="hidden py-3.5 pr-4 text-right font-medium sm:table-cell">
+                          Games
+                        </th>
+                        <th scope="col" className="py-3.5 pr-5 text-right font-medium md:pr-6">
+                          Win rate
+                        </th>
+                        <th scope="col" className="hidden py-3.5 pr-5 text-right font-medium md:table-cell">
+                          W · L · D
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((p, i) => {
+                        const title = getCourtTitle(p.rating).name;
+                        const rate = winRate(p);
+                        const isMe = p.id === me;
+                        return (
+                          <tr
+                            key={p.id}
+                            className={cx(
+                              "border-b border-line transition-colors last:border-0 hover:bg-white/[0.025]",
+                              isMe && "bg-signal/[0.06] shadow-[inset_2px_0_0_var(--color-signal)]",
+                            )}
+                          >
+                            <td className="py-3.5 pl-5 font-mono text-sm text-fg-3">{String(i + 1).padStart(2, "0")}</td>
+                            <td className="py-3.5 pr-4">
+                              <div className="flex items-center gap-3">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-paper text-ink">
+                                  <TitleCrest title={title} className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0 leading-tight">
+                                  <p className="truncate text-[0.9375rem] font-semibold tracking-[-0.01em] text-fg">
+                                    {p.username}
+                                    {isMe && <span className="label ml-2 text-signal">You</span>}
+                                  </p>
+                                  <p className="mt-0.5 text-xs text-fg-3">{title}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3.5 pr-4 text-right font-mono text-[0.9375rem] font-semibold text-fg">{p.rating}</td>
+                            <td className="hidden py-3.5 pr-4 text-right font-mono text-sm text-fg-2 sm:table-cell">{p.games_played}</td>
+                            <td className="py-3.5 pr-5 text-right md:pr-6">
+                              {rate === null ? (
+                                <span className="font-mono text-sm text-fg-3">—</span>
+                              ) : (
+                                <span className="inline-flex items-center gap-3 font-mono text-sm text-fg-2">
+                                  <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-line lg:block" aria-hidden="true">
+                                    <span className="block h-full rounded-full bg-signal" style={{ width: `${rate}%` }} />
+                                  </span>
+                                  {rate}%
+                                </span>
+                              )}
+                            </td>
+                            <td className="hidden py-3.5 pr-5 text-right font-mono text-sm text-fg-3 md:table-cell">
+                              {p.wins} · {p.losses} · {p.draws}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </Reveal>
+              <p className="label mt-5 text-fg-3">
+                Top {LIMIT} · ratings change only in rated games, settled when each game ends
+              </p>
+            </>
+          )}
         </div>
-      ) : (
-        <table className="mt-14 w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-rule-strong text-[0.6875rem] uppercase tracking-[0.18em] text-smoke">
-              <th scope="col" className="w-14 py-3 pr-2 font-semibold sm:w-20">
-                Rank
-              </th>
-              <th scope="col" className="py-3 pr-4 font-semibold">
-                Member
-              </th>
-              <th scope="col" className="py-3 pr-4 text-right font-semibold">
-                Elo
-              </th>
-              <th scope="col" className="hidden py-3 pr-4 text-right font-semibold sm:table-cell">
-                Games
-              </th>
-              <th scope="col" className="py-3 text-right font-semibold md:pr-6">
-                Win rate
-              </th>
-              <th scope="col" className="hidden py-3 text-right font-semibold md:table-cell">
-                W · L · D
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((p, i) => {
-              const rank = i + 1;
-              const title = getCourtTitle(p.rating).name;
-              const winRate = p.games_played ? Math.round((p.wins / p.games_played) * 100) : null;
-              const isMe = p.id === me;
-              return (
-                <tr
-                  key={p.id}
-                  className={cx(
-                    "border-b border-rule transition-colors hover:bg-white/[0.02]",
-                    isMe && "bg-brass/[0.06] shadow-[inset_2px_0_0_var(--color-brass)]",
-                  )}
-                >
-                  <td className="py-4 pr-2">
-                    {rank <= 3 ? (
-                      <span className="pl-3 font-serif text-2xl font-medium text-brass-light">{ROMAN[rank - 1]}</span>
-                    ) : (
-                      <span className="pl-3 text-sm text-smoke tnum">{rank}</span>
-                    )}
-                  </td>
-                  <td className="py-4 pr-4">
-                    <div className="flex items-center gap-3">
-                      <TitleCrest title={title} className="h-6 w-6 shrink-0 text-brass" />
-                      <div className="min-w-0 leading-tight">
-                        <p className="truncate text-[0.9375rem] font-medium text-bone">
-                          {p.username}
-                          {isMe && <span className="ml-2 text-xs font-normal text-smoke">you</span>}
-                        </p>
-                        <p className="mt-0.5 text-xs text-smoke">{title}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-4 pr-4 text-right text-[0.9375rem] font-medium text-bone tnum">{p.rating}</td>
-                  <td className="hidden py-4 pr-4 text-right text-sm text-ash tnum sm:table-cell">{p.games_played}</td>
-                  <td className="py-4 text-right md:pr-6">
-                    {winRate === null ? (
-                      <span className="text-sm text-smoke">—</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-3 text-sm text-ash tnum">
-                        <span className="hidden h-px w-12 bg-rule-strong lg:block" aria-hidden="true">
-                          <span className="block h-px bg-brass" style={{ width: `${winRate}%` }} />
-                        </span>
-                        {winRate}%
-                      </span>
-                    )}
-                  </td>
-                  <td className="hidden py-4 text-right text-sm text-smoke tnum md:table-cell">
-                    {p.wins} · {p.losses} · {p.draws}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-
-      {rows.length > 0 && (
-        <p className="mt-6 text-xs text-smoke">
-          The top {LIMIT} members. Ratings change only in rated games, settled by the house when each game ends.
-        </p>
-      )}
+      </div>
+      <Footer />
     </main>
   );
 }

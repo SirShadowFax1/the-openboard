@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useState, type InputHTMLAttributes } from "react";
-import { Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { signIn, signUp, type AuthFormState } from "@/app/login/actions";
-import { ClubCrest } from "@/components/Heraldry";
+import { BrandMark } from "@/components/Heraldry";
 import { button, cx } from "@/lib/ui";
 
 type Mode = "signin" | "register";
@@ -13,12 +13,12 @@ const INITIAL: AuthFormState = { status: "idle" };
 function Field({ label, hint, ...input }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="block">
-      <span className="text-[0.75rem] font-medium tracking-[0.04em] text-ash">{label}</span>
+      <span className="label text-fg-3">{label}</span>
       <input
         {...input}
-        className="mt-2 block h-11 w-full rounded-sm border border-rule-strong bg-panel-raised px-3.5 text-[0.9375rem] text-bone transition-colors placeholder:text-smoke/70 focus:border-brass focus:outline-none"
+        className="mt-2 block h-12 w-full rounded-xl border border-line-strong bg-night px-4 text-[0.9375rem] text-fg shadow-[inset_0_2px_0_rgb(0_0_0/0.25)] transition-[border-color,box-shadow] placeholder:text-fg-3 focus:border-signal focus:shadow-[0_0_0_4px_rgb(240_90_53/0.15)] focus:outline-none"
       />
-      {hint && <span className="mt-1.5 block text-xs text-smoke">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-xs text-fg-3">{hint}</span>}
     </label>
   );
 }
@@ -26,7 +26,7 @@ function Field({ label, hint, ...input }: { label: string; hint?: string } & Inp
 function ErrorLine({ state }: { state: AuthFormState }) {
   if (state.status !== "error" || !state.message) return null;
   return (
-    <p role="alert" className="border-l border-claret pl-3 text-sm text-claret-light">
+    <p role="alert" className="rounded-xl border border-signal/40 bg-signal/10 px-3.5 py-2.5 text-sm text-signal">
       {state.message}
     </p>
   );
@@ -52,9 +52,11 @@ export default function AuthForm({
   if (mode === "register" && signUpState.status === "check-email") {
     return (
       <div className="text-center" role="status">
-        <ClubCrest className="mx-auto h-10 w-10 text-brass" />
-        <h1 className="mt-7 font-serif text-[2.75rem] font-medium leading-none text-bone">Check your inbox</h1>
-        <p className="mt-4 text-[0.9375rem] leading-relaxed text-ash">{signUpState.message}</p>
+        <BrandMark className="mx-auto h-10 w-10 text-fg" />
+        <h1 className="mt-7 text-4xl font-semibold tracking-[-0.04em] text-fg">
+          Check your <span className="accent text-[1.08em] text-signal">inbox.</span>
+        </h1>
+        <p className="mt-4 text-[0.9375rem] leading-relaxed text-fg-2">{signUpState.message}</p>
         <button type="button" onClick={() => setMode("signin")} className={`${button({ variant: "secondary" })} mt-8`}>
           I&rsquo;ve confirmed, sign me in
         </button>
@@ -62,61 +64,65 @@ export default function AuthForm({
     );
   }
 
-  const tab = (value: Mode, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={mode === value}
-      onClick={() => setMode(value)}
-      className={cx(
-        "relative pb-3 text-sm font-medium transition-colors",
-        mode === value ? "text-bone" : "text-smoke hover:text-ash",
-      )}
-    >
-      {label}
-      {mode === value && <span className="absolute inset-x-0 -bottom-px h-px bg-brass" aria-hidden="true" />}
-    </button>
-  );
-
   return (
     <div>
-      <div className="text-center">
-        <ClubCrest className="mx-auto h-10 w-10 text-brass" />
-        <h1 className="mt-7 font-serif text-[2.75rem] font-medium leading-none text-bone">
-          {mode === "signin" ? "Welcome back" : "Join the club"}
-        </h1>
-        <p className="mt-4 text-[0.9375rem] text-ash">
-          {mode === "signin"
-            ? "Sign in to take your seat at the board."
-            : "Every member begins as a Squire, rated 800."}
-        </p>
-      </div>
+      <h1 className="text-[2.75rem] font-semibold leading-none tracking-[-0.045em] text-fg">
+        {mode === "signin" ? (
+          <>
+            Welcome <span className="accent text-[1.08em] text-signal">back.</span>
+          </>
+        ) : (
+          <>
+            Join the <span className="accent text-[1.08em] text-signal">club.</span>
+          </>
+        )}
+      </h1>
+      <p className="mt-3 text-[0.9375rem] text-fg-2">
+        {mode === "signin" ? "Sign in to take your seat at the board." : "Every member begins as a Squire, rated 800."}
+      </p>
 
-      <div className="mt-10 flex justify-center gap-8 border-b border-rule" role="tablist" aria-label="Sign in or register">
-        {tab("signin", "Sign in")}
-        {tab("register", "Create account")}
+      <div className="relative mt-8 grid grid-cols-2 rounded-xl border border-line bg-night p-1" role="tablist" aria-label="Sign in or register">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-1 left-1 top-1 w-[calc(50%-0.25rem)] rounded-[9px] border border-line-strong bg-raised shadow-[0_2px_0_0_#050506] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+          style={{ transform: `translateX(${mode === "signin" ? 0 : 100}%)` }}
+        />
+        {(
+          [
+            ["signin", "Sign in"],
+            ["register", "Create account"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={mode === value}
+            onClick={() => setMode(value)}
+            className={cx(
+              "relative z-10 rounded-[9px] py-2 text-sm font-semibold transition-colors",
+              mode === value ? "text-fg" : "text-fg-3 hover:text-fg-2",
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {mode === "signin" ? (
-        <form action={signInAction} className="mt-8 flex flex-col gap-5">
+        <form action={signInAction} className="mt-7 flex flex-col gap-5">
           <input type="hidden" name="next" value={next} />
           <ErrorLine state={signInState} />
-          <Field
-            label="Email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            defaultValue={signInState.fields?.email}
-          />
+          <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={signInState.fields?.email} />
           <Field label="Password" name="password" type="password" autoComplete="current-password" required />
           <button type="submit" disabled={signInPending} className={`${button({ size: "lg", block: true })} mt-2`}>
-            {signInPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {signInPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             Sign in
+            {!signInPending && <ArrowRight className="h-4 w-4" strokeWidth={2.2} />}
           </button>
         </form>
       ) : (
-        <form action={signUpAction} className="mt-8 flex flex-col gap-5">
+        <form action={signUpAction} className="mt-7 flex flex-col gap-5">
           <input type="hidden" name="next" value={next} />
           <ErrorLine state={signUpState} />
           <Field
@@ -130,14 +136,7 @@ export default function AuthForm({
             defaultValue={signUpState.fields?.username}
             hint="3–20 letters, numbers or underscores. Shown on the court rolls."
           />
-          <Field
-            label="Email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            defaultValue={signUpState.fields?.email}
-          />
+          <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={signUpState.fields?.email} />
           <Field
             label="Password"
             name="password"
@@ -148,8 +147,9 @@ export default function AuthForm({
             hint="At least 8 characters."
           />
           <button type="submit" disabled={signUpPending} className={`${button({ size: "lg", block: true })} mt-2`}>
-            {signUpPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {signUpPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             Create account
+            {!signUpPending && <ArrowRight className="h-4 w-4" strokeWidth={2.2} />}
           </button>
         </form>
       )}

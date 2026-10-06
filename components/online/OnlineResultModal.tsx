@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { TitleCrest, CrownMark, ScalesMark } from "@/components/Heraldry";
+import { CrownMark, ScalesMark, TitleCrest } from "@/components/Heraldry";
 import Dialog from "@/components/chess/Dialog";
+import NumberTicker from "@/components/ui/NumberTicker";
+import { AccentTitle } from "@/components/ui/primitives";
 import { scoreLine } from "@/lib/chess";
 import { describeResult, payoutFor, winnerColor, type GameRow, type Payout, type PlayerInfo, type Side } from "@/lib/online";
 import { getCourtTitle } from "@/lib/titles";
@@ -15,23 +17,20 @@ type OnlineResultModalProps = {
   onClose: () => void;
 };
 
-function signed(delta: number): string {
-  return delta > 0 ? `+${delta}` : delta < 0 ? `−${Math.abs(delta)}` : "±0";
-}
-
 function Seat({ payout, name, align, isYou }: { payout: Payout | null; name: string; align: "left" | "right"; isYou: boolean }) {
   return (
     <div className={cx("min-w-0", align === "right" ? "text-right" : "text-left")}>
-      <p className="truncate text-[0.9375rem] font-medium text-bone">
-        {name}
-        {isYou && <span className="ml-1.5 text-xs font-normal text-smoke">you</span>}
-      </p>
+      <p className="truncate text-[0.9375rem] font-semibold tracking-[-0.01em] text-fg">{name}</p>
+      {isYou && <p className="label mt-0.5 text-signal">You</p>}
       {payout && (
-        <p className="mt-1 text-sm tnum">
-          <span className="text-ash">{payout.after}</span>{" "}
-          <span className={payout.delta > 0 ? "text-sage" : payout.delta < 0 ? "text-claret-light" : "text-smoke"}>
-            {signed(payout.delta)}
-          </span>
+        <p className="mt-1.5 font-mono text-sm">
+          <span className="text-fg-2">{payout.after}</span>{" "}
+          <NumberTicker
+            value={payout.delta}
+            from={0}
+            signed
+            className={payout.delta > 0 ? "text-win" : payout.delta < 0 ? "text-signal" : "text-fg-3"}
+          />
         </p>
       )}
     </div>
@@ -42,13 +41,13 @@ export default function OnlineResultModal({ row, players, mySide, onClose }: Onl
   if (row.status === "aborted") {
     return (
       <Dialog labelledBy="result-title" onClose={onClose} className="text-center">
-        <ScalesMark className="mx-auto h-11 w-11 text-brass" />
-        <p className="eyebrow mt-6">Aborted</p>
-        <h2 id="result-title" className="mt-3 font-serif text-[2.5rem] font-medium leading-[1.05] text-bone">
-          The Battle Is Called Off
+        <ScalesMark className="mx-auto h-11 w-11 text-fg-3" />
+        <p className="label mt-5 text-fg-3">Aborted · unrated</p>
+        <h2 id="result-title" className="mt-3 text-[2.5rem] font-semibold leading-[1.02] tracking-[-0.035em] text-fg">
+          <AccentTitle text="Called Off" />
         </h2>
-        <p className="mt-3 text-sm text-smoke">Struck from the record. No ratings change.</p>
-        <div className="mt-8 grid gap-2 sm:grid-cols-2">
+        <p className="mt-3 text-sm text-fg-2">Struck from the record. No ratings change.</p>
+        <div className="mt-8 grid gap-2.5 sm:grid-cols-2">
           <Link href="/play" className={button()}>
             Find another game
           </Link>
@@ -71,33 +70,36 @@ export default function OnlineResultModal({ row, players, mySide, onClose }: Onl
       ["black", black],
     ] as const
   ).filter(([, p]) => p?.titleChange);
-  const outcomeForMe =
-    mySide === null ? null : winner === null ? "A draw" : (winner === "w") === (mySide === "white") ? "Victory" : "Defeat";
+  const verdict =
+    mySide === null ? null : winner === null ? "Draw" : (winner === "w") === (mySide === "white") ? "Victory" : "Defeat";
 
   return (
-    <Dialog labelledBy="result-title" onClose={onClose} className="max-w-[30rem] text-center">
-      <Emblem className="mx-auto h-11 w-11 text-brass" />
-      <p className="eyebrow mt-6">{outcomeForMe ? `${outcomeForMe} · ${label}` : label}</p>
-      <h2 id="result-title" className="mt-3 font-serif text-[2.625rem] font-medium leading-[1.05] text-bone">
-        {title}
+    <Dialog labelledBy="result-title" onClose={onClose} className="max-w-[30rem] text-center" beam>
+      <Emblem className="mx-auto h-11 w-11 text-signal" />
+      <p className="label mt-5 text-fg-3">{verdict ? `${verdict} · ${label}` : label}</p>
+      <h2 id="result-title" className="mt-3 text-[2.5rem] font-semibold leading-[1.02] tracking-[-0.035em] text-fg">
+        <AccentTitle text={title} />
       </h2>
-      {subtitle && <p className="mt-2 font-serif text-xl italic text-ash">{subtitle}</p>}
+      {subtitle && <p className="mt-2 text-fg-2">{subtitle}</p>}
 
-      <div className="mt-8 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-5 border-y border-rule py-5">
+      <div className="mt-7 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-5 rounded-2xl border border-line bg-night/60 px-5 py-5">
         <Seat payout={white} name={players.white?.username ?? "White"} align="right" isYou={mySide === "white"} />
-        <p className="font-serif text-[2rem] leading-none text-bone tnum">{scoreLine(winner)}</p>
+        <p className="font-mono text-[2rem] font-semibold leading-none tracking-[-0.04em] text-fg">{scoreLine(winner)}</p>
         <Seat payout={black} name={players.black?.username ?? "Black"} align="left" isYou={mySide === "black"} />
       </div>
 
       {changes.length > 0 && (
-        <ul className="mt-5 space-y-2">
+        <ul className="mt-4 space-y-1.5">
           {changes.map(([side, payout]) => {
             const change = payout!.titleChange!;
             const name = players[side]?.username ?? (side === "white" ? "White" : "Black");
             return (
               <li key={side} className="flex items-center justify-center gap-2 text-sm">
-                <TitleCrest title={getCourtTitle(payout!.after).name} className="h-4 w-4 text-brass" />
-                <span className={change.promoted ? "text-bone" : "text-ash"}>
+                <TitleCrest
+                  title={getCourtTitle(payout!.after).name}
+                  className={cx("h-4 w-4", change.promoted ? "text-win" : "text-fg-3")}
+                />
+                <span className={change.promoted ? "text-fg" : "text-fg-2"}>
                   {change.promoted ? `${name} is raised to ${change.to}` : `${name} falls to ${change.to}`}
                 </span>
               </li>
@@ -106,7 +108,7 @@ export default function OnlineResultModal({ row, players, mySide, onClose }: Onl
         </ul>
       )}
 
-      <div className="mt-8 grid gap-2 sm:grid-cols-2">
+      <div className="mt-8 grid gap-2.5 sm:grid-cols-2">
         <Link href="/play" className={button()}>
           Find another game
         </Link>

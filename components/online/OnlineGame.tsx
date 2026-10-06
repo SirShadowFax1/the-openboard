@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Chess } from "chess.js";
-import { ArrowDownUp, Check, Copy, Flag, Handshake, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDownUp, Check, Copy, Flag, Handshake, Palette, Volume2, VolumeX, X } from "lucide-react";
 import ChessBoardView from "@/components/chess/ChessBoardView";
 import GameShell, { IconButton, RailActions, RailHeader, RailNotice } from "@/components/chess/GameShell";
 import PlayerStrip from "@/components/chess/PlayerStrip";
 import Scoresheet from "@/components/chess/Scoresheet";
 import { playMoveSounds, playSound, setMuted } from "@/lib/audio";
+import { useBoardTheme } from "@/lib/board-theme";
 import { capturedPieces, materialBalance, scoreLine, type MoveInput } from "@/lib/chess";
 import {
   buildGameFromUci,
@@ -29,6 +30,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { getCourtTitle } from "@/lib/titles";
 import { button } from "@/lib/ui";
+import { useGameShortcuts, useHistoryView } from "@/lib/use-game-view";
 import OnlineResultModal from "./OnlineResultModal";
 
 /**
@@ -140,6 +142,8 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
       return new Chess(row.fen);
     }
   }, [displayMoves, row.fen]);
+  const history = useHistoryView(game);
+  const { theme, next: nextTheme } = useBoardTheme();
   const sideToMove: Side = game.turn() === "w" ? "white" : "black";
   const lastPending = pending.at(-1);
   const clockBase = lastPending
@@ -314,7 +318,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   }
 
   function handleMove(input: MoveInput) {
-    if (!mySide || row.status !== "active" || mySide !== sideToMove) return;
+    if (!mySide || row.status !== "active" || mySide !== sideToMove || !history.isLive) return;
     const serverNow = Date.now() + offset;
     const spent = clockBase.startedAt ? Math.max(0, serverNow - Date.parse(clockBase.startedAt)) : 0;
     const move: PendingMove = {
@@ -334,6 +338,16 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
     setMuted(!muted);
     setMutedState(!muted);
   }
+
+  useGameShortcuts({
+    f: () => setFlipped((f) => !f),
+    m: toggleMute,
+    t: nextTheme,
+    ArrowLeft: history.back,
+    ArrowRight: history.forward,
+    Home: history.start,
+    End: history.live,
+  });
 
   async function copyLink() {
     try {
@@ -368,7 +382,11 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
         lead={side === "white" ? balance : -balance}
         toMove={row.status === "active" && sideToMove === side}
         isYou={mySide === side}
-        clock={{ ms: side === "white" ? whiteMs : blackMs, running: clockRunning && sideToMove === side }}
+        clock={{
+          ms: side === "white" ? whiteMs : blackMs,
+          totalMs: row.time_control * 1000,
+          running: clockRunning && sideToMove === side,
+        }}
       />
     );
   };
@@ -395,14 +413,14 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   if (row.status === "waiting" && isCreator) {
     noticeBlock = (
       <RailNotice>
-        <p className="font-serif text-xl text-bone">Your challenge is posted</p>
+        <p className="shimmer text-[0.9375rem] font-semibold">Waiting for a rival…</p>
         <p className="mt-1">Share the link. The game begins when someone takes the other seat.</p>
-        <div className="mt-3 flex items-center gap-1 rounded-sm border border-rule-strong bg-panel-raised py-1 pl-3 pr-1">
-          <span className="min-w-0 flex-1 truncate text-xs text-ash" title={shareUrl}>
+        <div className="border-beam mt-3 flex items-center gap-1 rounded-xl border border-line-strong bg-night py-1 pl-3 pr-1">
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg-2" title={shareUrl}>
             {shareUrl}
           </span>
           <button type="button" onClick={copyLink} className={button({ variant: "ghost", size: "sm" })}>
-            {copied ? <Check className="h-3.5 w-3.5" strokeWidth={1.8} /> : <Copy className="h-3.5 w-3.5" strokeWidth={1.8} />}
+            {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2} /> : <Copy className="h-3.5 w-3.5" strokeWidth={2} />}
             {copied ? "Copied" : "Copy link"}
           </button>
         </div>
@@ -411,14 +429,14 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   } else if (row.status === "waiting") {
     noticeBlock = (
       <RailNotice>
-        <p className="font-serif text-xl text-bone">An open challenge</p>
+        <p className="text-[0.9375rem] font-semibold text-fg">An open challenge</p>
         <p className="mt-1">Take the {emptySeat} pieces to accept. The game is rated.</p>
       </RailNotice>
     );
   } else if (row.status === "active" && opponentOffer) {
     noticeBlock = (
       <RailNotice>
-        <p className="text-bone">Your opponent offers a draw.</p>
+        <p className="font-medium text-fg">Your opponent offers a draw.</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -485,7 +503,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
           onClick={() => callRpc("offer_draw")}
           className={button({ variant: "secondary", size: "sm" })}
         >
-          <Handshake className="h-3.5 w-3.5" strokeWidth={1.8} /> {ownOffer ? "Draw offered" : "Offer draw"}
+          <Handshake className="h-3.5 w-3.5" strokeWidth={2} /> {ownOffer ? "Draw offered" : "Offer draw"}
         </button>
         {canAbort ? (
           <button
@@ -494,7 +512,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
             onClick={() => callRpc("abort_game")}
             className={button({ variant: "secondary", size: "sm" })}
           >
-            <X className="h-3.5 w-3.5" strokeWidth={1.8} /> Abort
+            <X className="h-3.5 w-3.5" strokeWidth={2} /> Abort
           </button>
         ) : (
           <button
@@ -510,7 +528,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
             }}
             className={button({ variant: confirmResign ? "danger" : "secondary", size: "sm" })}
           >
-            <Flag className="h-3.5 w-3.5" strokeWidth={1.8} /> {confirmResign ? "Confirm resign" : "Resign"}
+            <Flag className="h-3.5 w-3.5" strokeWidth={2} /> {confirmResign ? "Confirm resign" : "Resign"}
           </button>
         )}
       </>
@@ -532,9 +550,12 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
           <div className={row.status === "waiting" ? "opacity-60 saturate-[0.65]" : undefined}>
             <ChessBoardView
               id={`online-${gameId}`}
-              game={game}
+              game={history.shown}
+              theme={theme}
               orientation={orientation}
-              movableColor={row.status === "active" && mySide ? (mySide === "white" ? "w" : "b") : null}
+              movableColor={
+                row.status === "active" && mySide && history.isLive ? (mySide === "white" ? "w" : "b") : null
+              }
               onMove={handleMove}
             />
           </div>
@@ -546,16 +567,20 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
             <RailHeader
               eyebrow={`Rated · ${timeControlLabel(row.time_control)}`}
               status={status}
+              live={row.status === "active"}
               controls={
                 <>
-                  <IconButton label="Flip the board" onClick={() => setFlipped(!flipped)} pressed={flipped}>
-                    <ArrowDownUp className="h-4 w-4" strokeWidth={1.6} />
+                  <IconButton label={`Board: ${theme.name}`} shortcut="T" onClick={nextTheme}>
+                    <Palette className="h-4 w-4" strokeWidth={1.7} />
                   </IconButton>
-                  <IconButton label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>
+                  <IconButton label="Flip the board" shortcut="F" onClick={() => setFlipped(!flipped)} pressed={flipped}>
+                    <ArrowDownUp className="h-4 w-4" strokeWidth={1.7} />
+                  </IconButton>
+                  <IconButton label={muted ? "Unmute" : "Mute"} shortcut="M" onClick={toggleMute}>
                     {muted ? (
-                      <VolumeX className="h-4 w-4" strokeWidth={1.6} />
+                      <VolumeX className="h-4 w-4" strokeWidth={1.7} />
                     ) : (
-                      <Volume2 className="h-4 w-4" strokeWidth={1.6} />
+                      <Volume2 className="h-4 w-4" strokeWidth={1.7} />
                     )}
                   </IconButton>
                 </>
@@ -564,6 +589,10 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
             <Scoresheet
               moves={game.history()}
               pgn={row.pgn ?? game.pgn()}
+              ply={history.ply}
+              isLive={history.isLive}
+              onSelect={history.go}
+              onLive={history.live}
               result={finished ? scoreLine(winner) : null}
               resultNote={finished ? describeResult(row).label : null}
             />
@@ -576,9 +605,9 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
                     type="button"
                     onClick={() => setNotice(null)}
                     aria-label="Dismiss"
-                    className="text-claret-light/70 hover:text-claret-light"
+                    className="text-signal/70 hover:text-signal"
                   >
-                    <X className="h-4 w-4" strokeWidth={1.8} />
+                    <X className="h-4 w-4" strokeWidth={2} />
                   </button>
                 </span>
               </RailNotice>

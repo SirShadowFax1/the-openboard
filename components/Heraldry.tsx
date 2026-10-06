@@ -107,9 +107,17 @@ export function TitleCrest({ title, className = "h-4 w-4" }: { title: CourtTitle
   );
 }
 
-/** The club's arms: quarterly, like a chessboard. */
-export function ClubCrest({ className = "h-6 w-6", label }: { className?: string; label?: string }) {
-  return <Shield path={SHIELD} clip="ob-shield" charge={QUARTERLY} className={className} label={label} />;
+
+/** The brand mark: the club's arms with the quarters in the signal colour. */
+export function BrandMark({ className = "h-6 w-6" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <g clipPath="url(#ob-shield)">
+        <path d={QUARTERLY} fill="var(--color-signal)" />
+      </g>
+      <path d={SHIELD} stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 /** A crown in line, for a decisive result. */

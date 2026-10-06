@@ -1,28 +1,34 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Hanken_Grotesk } from "next/font/google";
+import { Instrument_Sans, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { HeraldryDefs } from "@/components/Heraldry";
 import NavBar from "@/components/NavBar";
 import "./globals.css";
 
-const serif = Cormorant_Garamond({
-  variable: "--font-cormorant",
+const sans = Instrument_Sans({
+  variable: "--font-instrument-sans",
   subsets: ["latin"],
+});
+
+const serif = Instrument_Serif({
+  variable: "--font-instrument-serif",
+  subsets: ["latin"],
+  weight: "400",
   style: ["normal", "italic"],
 });
 
-const sans = Hanken_Grotesk({
-  variable: "--font-hanken",
+const mono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
   title: "The OpenBoard",
-  description: "A chess club. Rated games, live clocks, and a court of titles earned at the board.",
+  description: "A chess club for rated games, live clocks, and a court of titles earned at the board.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} h-full antialiased`}>
+    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <HeraldryDefs />
         <NavBar />

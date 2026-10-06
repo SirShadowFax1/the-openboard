@@ -1,72 +1,62 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import ImmortalGame from "@/components/home/ImmortalGame";
+import Footer from "@/components/Footer";
+import Bento, { type ClubStats } from "@/components/home/Bento";
+import OpeningsMarquee from "@/components/home/OpeningsMarquee";
+import ScrollProgress from "@/components/home/ScrollProgress";
+import ScrollyHero from "@/components/home/ScrollyHero";
+import Reveal from "@/components/ui/Reveal";
+import { createClient } from "@/lib/supabase/server";
 import { button } from "@/lib/ui";
 
-const PILLARS = [
-  {
-    href: "/play",
-    title: "Rated play",
-    text: "Every move refereed by the house, clocks kept on the server, and Elo settled the moment a game ends.",
-    cta: "Find a game",
-  },
-  {
-    href: "/profile",
-    title: "Court titles",
-    text: "Eight ranks from Peasant to Grand Monarch, each with its own arms, won and lost at the board.",
-    cta: "Your standing",
-  },
-  {
-    href: "/leaderboard",
-    title: "The Royal Court",
-    text: "The club's standings, open to every member: rating, record, and the title each has earned.",
-    cta: "View the court",
-  },
-];
+/** Live numbers for the home page. Never fails the page: empty stats if the database is unreachable. */
+async function loadStats(): Promise<ClubStats> {
+  try {
+    const supabase = await createClient();
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [top, members, live] = await Promise.all([
+      supabase.from("profiles").select("id, username, rating").order("rating", { ascending: false }).limit(3),
+      supabase.from("profiles").select("id", { count: "exact", head: true }),
+      supabase.from("games").select("id", { count: "exact", head: true }).eq("status", "active").gte("created_at", since),
+    ]);
+    return { top: top.data ?? [], members: members.count ?? 0, live: live.count ?? 0 };
+  } catch {
+    return { top: [], members: 0, live: 0 };
+  }
+}
 
-export default function Home() {
+export default async function Home() {
+  const stats = await loadStats();
+
   return (
-    <main className="mx-auto w-full max-w-[90rem] flex-1 px-5 lg:px-10">
-      <section className="grid items-center gap-16 py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] lg:gap-24 lg:py-24">
-        <div className="max-w-xl animate-rise">
-          <p className="eyebrow">The OpenBoard</p>
-          <h1 className="mt-7 font-serif text-[clamp(3.5rem,8vw,6.5rem)] font-medium leading-[0.92] tracking-[-0.02em] text-bone">
-            The Game
-            <br />
-            <span className="italic text-brass-light">of</span> Kings
-          </h1>
-          <p className="mt-8 max-w-md text-[1.0625rem] leading-relaxed text-ash">
-            A chess club for rated games against real rivals, with clocks kept by the house and a court of titles
-            earned one result at a time.
+    <main className="flex-1">
+      <ScrollProgress />
+      <ScrollyHero />
+      <OpeningsMarquee />
+      <Bento stats={stats} />
+
+      <section className="relative overflow-hidden">
+        <div className="checker-field pointer-events-none absolute inset-0" aria-hidden="true" />
+        <Reveal className="relative mx-auto flex w-full max-w-[84rem] flex-col items-center px-5 py-28 text-center lg:px-8 lg:py-36">
+          <p className="label text-fg-3">1. e4 · your move</p>
+          <h2 className="mt-5 text-[clamp(3rem,8vw,7rem)] font-semibold leading-[0.92] tracking-[-0.05em] text-fg">
+            Pull up a <span className="accent text-[1.06em] text-signal">chair.</span>
+          </h2>
+          <p className="mt-6 max-w-md text-[1.0625rem] leading-relaxed text-fg-2">
+            Every member begins as a Squire, rated 800. The rest is decided at the board.
           </p>
-          <div className="mt-10 flex flex-wrap gap-3">
-            <Link href="/play" className={button({ size: "lg" })}>
-              Challenge a rival
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
+            <Link href="/login?mode=register" className={button({ size: "lg" })}>
+              Join the club <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
             </Link>
             <Link href="/play/local" className={button({ variant: "secondary", size: "lg" })}>
               Play local hotseat
             </Link>
           </div>
-        </div>
-        <ImmortalGame />
+        </Reveal>
       </section>
 
-      <section className="grid border-t border-rule sm:grid-cols-3" aria-label="The club">
-        {PILLARS.map((p) => (
-          <Link
-            key={p.title}
-            href={p.href}
-            className="group border-b border-rule py-9 sm:border-b-0 sm:border-l sm:px-8 sm:first:border-l-0 sm:first:pl-0"
-          >
-            <h2 className="font-serif text-[1.75rem] font-medium leading-tight text-bone">{p.title}</h2>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-ash">{p.text}</p>
-            <span className="mt-5 inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-brass transition-colors group-hover:text-brass-light">
-              {p.cta}
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" strokeWidth={1.8} />
-            </span>
-          </Link>
-        ))}
-      </section>
+      <Footer />
     </main>
   );
 }

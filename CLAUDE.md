@@ -86,15 +86,18 @@ New players (800) start as **Squire**.
 
 ## Design System
 
-The look is a members' chess club at night: dark academia, tactile, restrained. Tokens live in `app/globals.css` (`@theme`).
+A design-engineered chess club. Two worlds, like a chessboard: **ink** (the app) and **paper** (editorial sections, footer, login panel), plus one signal colour, **vermilion** (the falling flag). Tokens live in `app/globals.css` (`@theme`).
 
-- **Palette:** warm near-black surfaces (`night`, `panel`, `panel-raised`), bone type (`bone` > `ash` > `smoke`), hairlines (`rule`, `rule-strong`). One accent, muted `brass`, used sparingly (eyebrows, active rules, crests). `claret` for danger and low time, `sage` for gains. Board: `walnut` / `maple`.
-- **Type:** Cormorant Garamond (`font-serif`) for display and proclamations only, at 20px and above. Hanken Grotesk (default sans) for UI, body, numbers and clocks. Use `tnum` for ratings, clocks and scores; `eyebrow` for the small caps label above headings.
-- **Never:** gradient or glowing text, bright yellow gold, parchment or textured boxes, heavy borders, emoji, or generic icon sets for heraldry. Prefer hairlines and spacing to boxes. Lucide icons are for UI controls only.
-- **Heraldry:** `components/Heraldry.tsx`. Each court title bears a heraldic ordinary (Peasant plain, Townsguard pale, Page bend, Squire chevron, Knight cross, Baron saltire; Duke fess with coronet; Grand Monarch quarterly with crown). The club's arms are quarterly.
-- **Buttons:** use `button()` from `lib/ui.ts` (`primary` is the single bone CTA per view; `secondary`, `ghost`, `danger`).
+- **Palette:** ink surfaces `night` < `panel` < `raised` < `hover`; text `fg` > `fg-2` > `fg-3`; hairlines `line`, `line-strong`. Paper: `paper`, `paper-2`, `paper-3`, text `ink`, `ink-2`, hairline `paper-line`. `signal` for the primary action, the accent word, check and low time; `win` for gains.
+- **Type:** Instrument Sans for everything (headlines 600 with tight tracking, around -0.045em at display sizes). Each headline may carry **one** italic serif accent word (`accent` utility, Instrument Serif, usually `text-signal`). All chess data is mono (JetBrains Mono): notation, clocks, ratings, coordinates, counters. `label` is the uppercase mono label.
+- **Buttons:** `button()` in `lib/ui.ts`. Keycaps with a hard bottom edge that press down on `:active` (`primary` vermilion, `paper`, `secondary`, `ghost`, `danger`). One primary per view.
+- **Motion primitives** (`components/ui/`): `SpotlightCard` (pointer-follow light), `NumberTicker` (counts on first view), `Reveal` (blur-fade on scroll), `SegmentedControl` (radio group with sliding thumb), `LiveDot`, `AccentTitle`. CSS: `.border-beam`, `.shimmer`, `checker-field`, `animate-marquee`. Everything respects `prefers-reduced-motion`.
+- **Board:** `ChessBoardView` takes a `BoardTheme` from `lib/board-theme.ts` (Graphite default, Walnut, Tournament, Glacier; remembered per browser, `T` cycles). Rounded board, mono coordinates in the corner squares, amber last move, vermilion check.
+- **Game room:** `GameShell` (board + one rail; phones stack opponent, board, you, rail), `PlayerStrip` (crest tile, mono rating, clock plate with a time bar), `Scoresheet` (mono, click a move to view that position). `lib/use-game-view.ts` provides history browsing and shortcuts: ←/→/Home/End, F flip, M mute, T theme.
+- **Heraldry:** `components/Heraldry.tsx`. Each court title bears a heraldic ordinary (Peasant plain, Townsguard pale, Page bend, Squire chevron, Knight cross, Baron saltire; Duke fess with coronet; Grand Monarch quarterly with crown). `BrandMark` is the club's quarterly arms with vermilion quarters.
+- **Home:** `ScrollyHero` replays the Immortal Game as the page scrolls (four chapters, section rail), then the openings marquee, the paper bento with live stats, a closing CTA and the paper `Footer`.
+- **Never:** gradient or glowing text, more than one accent word per headline, generic icon sets for heraldry, unverified quotes. Lucide icons are for UI controls only.
 - **Copy:** heraldic voice in headlines and proclamations ("The Crown Falls", "White Claims the Realm"); plain, courteous language for controls, labels and errors ("Offer draw", "That username is taken."). UI copy is sentence case.
-- **Game room:** `components/chess/GameShell.tsx` (grid: board + one rail; phones stack opponent, board, you, chronicle) with `PlayerStrip`, `Scoresheet`, `ChessBoardView` (ebony frame, brass inlay, coordinates in the margin, ivory/ebony pieces from `components/chess/pieces.tsx`).
 
 ## Sound
 

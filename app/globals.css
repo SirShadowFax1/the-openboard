@@ -1,54 +1,57 @@
 @import "tailwindcss";
 
 /*
- * The OpenBoard design system: a members' chess club at night.
- * Warm near-black surfaces, bone type, one muted brass accent used sparingly.
- * Hairlines instead of boxes; no gradients on text, no glows.
+ * The OpenBoard design system.
+ * Two worlds, like a chessboard: ink (the app) and paper (editorial surfaces), with one
+ * signal colour, vermilion, the colour of a falling flag. Chess data (notation, clocks,
+ * ratings, coordinates) is set in mono, because notation is data.
  */
 
 @theme inline {
-  --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
-  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
 @theme {
-  /* Surfaces */
-  --color-night: #0d0b09;
-  --color-panel: #14110e;
-  --color-panel-raised: #1b1713;
-  --color-panel-hover: #221d18;
+  /* Ink: the app */
+  --color-night: #0b0c0e;
+  --color-panel: #111317;
+  --color-raised: #171a1f;
+  --color-hover: #1e2228;
+  --color-line: rgb(255 255 255 / 0.075);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-fg: #f2eee6;
+  --color-fg-2: #a9a59d;
+  --color-fg-3: #6f6d68;
 
-  /* Hairlines */
-  --color-rule: rgb(235 226 210 / 0.09);
-  --color-rule-strong: rgb(235 226 210 / 0.17);
+  /* Paper: editorial surfaces */
+  --color-paper: #f2ede3;
+  --color-paper-2: #e9e2d5;
+  --color-paper-3: #ddd4c4;
+  --color-ink: #121316;
+  --color-ink-2: #55534f;
+  --color-paper-line: rgb(18 19 22 / 0.12);
 
-  /* Type */
-  --color-bone: #ece5d6;
-  --color-ash: #aca291;
-  --color-smoke: #7b7264;
+  /* Signal */
+  --color-signal: #f05a35;
+  --color-signal-deep: #a3341a;
+  --color-win: #6cc495;
 
-  /* Accents */
-  --color-brass: #b4976a;
-  --color-brass-light: #d2bc92;
-  --color-claret: #a4483e;
-  --color-claret-light: #d98b80;
-  --color-sage: #9bb595;
-
-  /* The board */
-  --color-walnut: #5a3d28;
-  --color-maple: #d7ba8d;
-
-  --animate-rise: rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  --animate-fade: fade 240ms ease-out both;
+  --animate-rise: rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade: fade 220ms ease-out both;
+  --animate-marquee: marquee 70s linear infinite;
 
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(10px);
+      transform: translateY(14px);
+      filter: blur(6px);
     }
     to {
       opacity: 1;
       transform: none;
+      filter: none;
     }
   }
 
@@ -60,6 +63,12 @@
       opacity: 1;
     }
   }
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
 }
 
 @layer base {
@@ -68,28 +77,28 @@
   }
 
   body {
-    font-family: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
-    color: var(--color-bone);
+    font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
     background-color: var(--color-night);
-    /* Lamplight from above, and a fine grain so the dark reads as a material, not a void. */
-    background-image:
-      radial-gradient(ellipse 85% 55% at 50% -12%, rgb(180 151 106 / 0.075), transparent 70%),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.05'/%3E%3C/svg%3E");
-    background-repeat: no-repeat, repeat;
-    font-feature-settings: "kern", "liga", "calt";
+    color: var(--color-fg);
+    font-feature-settings: "kern", "liga", "calt", "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: rgb(180 151 106 / 0.35);
-    color: var(--color-bone);
+    background: rgb(240 90 53 / 0.35);
+    color: var(--color-fg);
   }
 
   :focus-visible {
-    outline: 1px solid var(--color-brass);
-    outline-offset: 3px;
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  /* Board pieces keep focus after a click but are not keyboard-operable; no ring for them. */
+  [aria-roledescription="draggable"]:focus-visible {
+    outline: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -97,71 +106,150 @@
     *::before,
     *::after {
       animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 1ms !important;
     }
   }
 }
 
-/* Small caps label above headings and sections. */
-@utility eyebrow {
+/* Uppercase mono label: section counters, column heads, metadata. */
+@utility label {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
   font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
   text-transform: uppercase;
-  color: var(--color-brass);
 }
 
-/* Lining, tabular figures: ratings, clocks, scores. */
+/* The one italic serif word in a headline. */
+@utility accent {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
 @utility tnum {
-  font-variant-numeric: lining-nums tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
-/*
- * The board: an ebony frame with a fine brass inlay. Coordinates are set in the
- * frame margin like a tournament board. The frame is square, so percentage padding
- * and insets resolve to the same length on every side.
- */
-.board-frame {
-  container-type: inline-size;
+/* An 8×8 grid that fades out at the edges, the house motif. */
+@utility checker-field {
+  background-image:
+    linear-gradient(to right, var(--color-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 75%);
+}
+
+/* Cursor-following highlight. Pointer position comes from <SpotlightCard>. */
+.spotlight {
   position: relative;
-  padding: 3.6%;
-  border-radius: 3px;
-  background:
-    linear-gradient(160deg, rgb(255 240 220 / 0.05), transparent 45%),
-    #16110d;
-  box-shadow:
-    inset 0 1px 0 rgb(255 240 220 / 0.06),
-    0 0 0 1px rgb(235 226 210 / 0.07),
-    0 60px 100px -50px rgb(0 0 0 / 0.95),
-    0 22px 44px -24px rgb(0 0 0 / 0.75);
+  isolation: isolate;
+}
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    480px circle at var(--mx, 50%) var(--my, -30%),
+    var(--spot, rgb(255 255 255 / 0.065)),
+    transparent 42%
+  );
+  opacity: 0;
+  transition: opacity 300ms ease;
+  pointer-events: none;
+}
+.spotlight:hover::before {
+  opacity: 1;
 }
 
-.board-inlay {
-  box-shadow: 0 0 0 1px rgb(180 151 106 / 0.5);
+/* A short arc of light travelling around a border: "something is happening". */
+@property --beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.border-beam {
+  position: relative;
+}
+.border-beam::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    transparent 290deg,
+    var(--color-signal) 340deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: beam 3.4s linear infinite;
+  pointer-events: none;
+}
+@keyframes beam {
+  to {
+    --beam-angle: 360deg;
+  }
 }
 
-.board-coordinates {
-  font-size: clamp(8px, 1.7cqi, 12px);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: rgb(180 151 106 / 0.75);
+/* Shimmer for text that is waiting on something. */
+.shimmer {
+  background: linear-gradient(90deg, var(--color-fg-2) 0%, var(--color-fg) 50%, var(--color-fg-2) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.4s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Scroll reveal, driven by <Reveal>. */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(16px);
+  filter: blur(6px);
+  transition:
+    opacity 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-reveal="shown"] {
+  opacity: 1;
+  transform: none;
+  filter: none;
 }
 
 /*
- * Game room layout. Phones: opponent, board, you, then the chronicle.
- * Desktop: the board as the hero, one right rail with both clocks and the chronicle.
+ * Game room. Phones: opponent, board, you, then the rail.
+ * Desktop: the board as the hero and one rail with both clocks.
  */
 .game-shell {
-  --rail: 21.5rem;
+  --rail: 22rem;
   --board: max(17.5rem, min(calc(100vw - 2rem), calc(100dvh - 13rem)));
   display: grid;
   grid-template-columns: var(--board);
   grid-template-areas: "top" "board" "bottom" "side";
   justify-content: center;
-  row-gap: 0.75rem;
+  row-gap: 0.625rem;
 }
-
 .game-shell > [data-area="top"] {
   grid-area: top;
 }
@@ -178,15 +266,14 @@
 
 @media (min-width: 64rem) {
   .game-shell {
-    --board: min(calc(100dvh - 8.5rem), calc(100vw - var(--rail) - 7rem), 54rem);
+    --board: min(calc(100dvh - 8rem), calc(100vw - var(--rail) - 7rem), 52rem);
     height: var(--board);
     grid-template-columns: var(--board) var(--rail);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "board top" "board side" "board bottom";
-    column-gap: 2.5rem;
+    column-gap: 1.75rem;
     row-gap: 0;
   }
-
   .game-shell > [data-area="side"] {
     margin-top: 0;
   }
