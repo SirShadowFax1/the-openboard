@@ -23,10 +23,10 @@ function field(formData: FormData, name: string): string {
 
 function friendlyAuthError(message: string): string {
   const lower = message.toLowerCase();
-  if (lower.includes("invalid login credentials")) return "The gatekeeper does not recognise that email and password.";
-  if (lower.includes("email not confirmed")) return "Your summons has not been answered. Confirm your email first.";
-  if (lower.includes("already registered")) return "A player with that email already holds a place at court.";
-  if (lower.includes("rate limit")) return "Too many attempts. Rest a moment, then try again.";
+  if (lower.includes("invalid login credentials")) return "That email and password don’t match our records.";
+  if (lower.includes("email not confirmed")) return "Please confirm your email first. The link is in your inbox.";
+  if (lower.includes("already registered")) return "An account with that email already exists. Try signing in.";
+  if (lower.includes("rate limit")) return "Too many attempts. Please wait a moment and try again.";
   return message;
 }
 
@@ -52,11 +52,11 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   const fields = { email, username };
 
   if (!USERNAME_PATTERN.test(username)) {
-    return { status: "error", message: "Your name must be 3–20 letters, numbers or underscores.", fields };
+    return { status: "error", message: "Usernames are 3–20 letters, numbers or underscores.", fields };
   }
   if (!email) return { status: "error", message: "Enter an email address.", fields };
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    return { status: "error", message: `Your password must be at least ${MIN_PASSWORD_LENGTH} characters.`, fields };
+    return { status: "error", message: `Passwords need at least ${MIN_PASSWORD_LENGTH} characters.`, fields };
   }
 
   const supabase = await createClient();
@@ -68,7 +68,7 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
     .ilike("username", username.replace(/_/g, "\\_"))
     .limit(1);
   if (taken && taken.length > 0) {
-    return { status: "error", message: "That name is already sworn to another player.", fields };
+    return { status: "error", message: "That username is taken. Please choose another.", fields };
   }
 
   const origin = (await headers()).get("origin") ?? "http://localhost:3000";
@@ -86,7 +86,7 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   if (!data.session) {
     return {
       status: "check-email",
-      message: `A royal summons has been sent to ${email}. Follow its link to take your place at court.`,
+      message: `We sent a confirmation link to ${email}. Open it to finish joining the club.`,
       fields,
     };
   }

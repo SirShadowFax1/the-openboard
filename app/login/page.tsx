@@ -5,8 +5,8 @@ import { getSession } from "@/lib/profile";
 import { safeNext } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = {
-  title: "Enter the Court · The OpenBoard",
-  description: "Sign in or create your player account.",
+  title: "Sign in · The OpenBoard",
+  description: "Sign in to The OpenBoard, or create your member account.",
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -18,8 +18,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const error = typeof params.error === "string" ? params.error : undefined;
 
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
-      <AuthForm initialMode={mode} initialError={error} next={next} />
+    <main className="flex flex-1 items-start justify-center px-5 py-16 sm:items-center">
+      <div className="w-full max-w-[24rem] animate-rise">
+        <AuthForm initialMode={mode} initialError={error} next={next} />
+      </div>
     </main>
   );
 }

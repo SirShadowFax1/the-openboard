@@ -5,29 +5,31 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Chess } from "chess.js";
-import { Check, Copy, Eye, Flag, Handshake, Link2, LogIn, Swords, X } from "lucide-react";
+import { ArrowDownUp, Check, Copy, Flag, Handshake, Volume2, VolumeX, X } from "lucide-react";
 import ChessBoardView from "@/components/chess/ChessBoardView";
-import ChroniclePanel, { PanelButton } from "@/components/chess/ChroniclePanel";
-import { capturedPieces, materialBalance, type MoveInput } from "@/lib/chess";
+import GameShell, { IconButton, RailActions, RailHeader, RailNotice } from "@/components/chess/GameShell";
+import PlayerStrip from "@/components/chess/PlayerStrip";
+import Scoresheet from "@/components/chess/Scoresheet";
+import { playMoveSounds, playSound, setMuted } from "@/lib/audio";
+import { capturedPieces, materialBalance, scoreLine, type MoveInput } from "@/lib/chess";
 import {
   buildGameFromUci,
+  describeResult,
   GAME_COLUMNS,
   moveToUci,
   otherSide,
   seatOf,
+  timeControlLabel,
   uciToMove,
+  winnerColor,
   type GameRow,
   type PlayerInfo,
   type Side,
 } from "@/lib/online";
-import { playMoveSounds, playSound, setMuted } from "@/lib/sound";
 import { createClient } from "@/lib/supabase/client";
+import { getCourtTitle } from "@/lib/titles";
+import { button } from "@/lib/ui";
 import OnlineResultModal from "./OnlineResultModal";
-import PlayerBar from "./PlayerBar";
-
-/** Leaves room above and below the board for the two player bars. */
-const ONLINE_BOARD_CLASS =
-  "w-[min(100%,calc(100dvh-17rem))] min-w-[280px] lg:w-[min(calc(100vw-30rem),calc(100dvh-15rem))]";
 
 /**
  * A move shown before the database has confirmed it: our own move while the RPC
@@ -122,10 +124,11 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   const [resultDismissed, setResultDismissed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [muted, setMutedState] = useState(false);
+  const [flipped, setFlipped] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
 
   const mySide = seatOf(row, userId);
-  const orientation: Side = mySide ?? "white";
+  const orientation: Side = flipped ? otherSide(mySide ?? "white") : (mySide ?? "white");
 
   // ---- Derived position and clocks ---------------------------------------------------------
   const displayMoves = useMemo(() => [...row.moves_uci, ...pending.map((p) => p.uci)], [row.moves_uci, pending]);
@@ -342,100 +345,108 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   }
 
   // ---- Render -------------------------------------------------------------------------------
-  const whitePlayer = row.white_id ? (players[row.white_id] ?? null) : null;
-  const blackPlayer = row.black_id ? (players[row.black_id] ?? null) : null;
+  const seats: Record<Side, PlayerInfo | null> = {
+    white: row.white_id ? (players[row.white_id] ?? null) : null,
+    black: row.black_id ? (players[row.black_id] ?? null) : null,
+  };
   const finished = row.status === "finished";
-  const ratingFor = (side: Side, player: PlayerInfo | null) =>
-    finished
-      ? (side === "white" ? row.white_rating_after : row.black_rating_after)
-      : (player?.rating ?? null);
+  const over = finished || row.status === "aborted";
+  const lost = capturedPieces(game);
+  const balance = materialBalance(game);
+  const ratingFor = (side: Side) =>
+    finished ? (side === "white" ? row.white_rating_after : row.black_rating_after) : (seats[side]?.rating ?? null);
 
-  const bars: Record<Side, React.ReactNode> = {
-    white: (
-      <PlayerBar
-        side="white"
-        player={whitePlayer}
-        rating={ratingFor("white", whitePlayer)}
-        clockMs={whiteMs}
-        running={clockRunning && sideToMove === "white"}
-        isYou={mySide === "white"}
+  const strip = (side: Side) => {
+    const rating = ratingFor(side);
+    return (
+      <PlayerStrip
+        color={side === "white" ? "w" : "b"}
+        name={seats[side]?.username ?? null}
+        title={rating !== null ? getCourtTitle(rating).name : null}
+        rating={rating}
+        taken={side === "white" ? lost.b : lost.w}
+        lead={side === "white" ? balance : -balance}
+        toMove={row.status === "active" && sideToMove === side}
+        isYou={mySide === side}
+        clock={{ ms: side === "white" ? whiteMs : blackMs, running: clockRunning && sideToMove === side }}
       />
-    ),
-    black: (
-      <PlayerBar
-        side="black"
-        player={blackPlayer}
-        rating={ratingFor("black", blackPlayer)}
-        clockMs={blackMs}
-        running={clockRunning && sideToMove === "black"}
-        isYou={mySide === "black"}
-      />
-    ),
+    );
   };
 
+  const opponent = mySide ? seats[otherSide(mySide)] : null;
+  let status: string;
+  if (row.status === "waiting") status = "Waiting for an opponent";
+  else if (row.status === "aborted") status = "Called off · unrated";
+  else if (finished) {
+    const { label } = describeResult(row);
+    const winner = winnerColor(row);
+    status = winner ? `${label} · ${winner === "w" ? "White" : "Black"} wins` : label;
+  } else if (mySide && mySide === sideToMove) status = game.inCheck() ? "Your move · check" : "Your move";
+  else if (mySide) status = `${opponent?.username ?? "Your opponent"} is thinking`;
+  else status = `${sideToMove === "white" ? "White" : "Black"} to move${game.inCheck() ? " · check" : ""}`;
+
   const canAbort = row.status === "waiting" || (row.status === "active" && row.moves_uci.length < 2);
-  const opponentOffer = mySide && row.draw_offer === otherSide(mySide);
-  const ownOffer = mySide && row.draw_offer === mySide;
+  const opponentOffer = mySide !== null && row.draw_offer === otherSide(mySide);
+  const ownOffer = mySide !== null && row.draw_offer === mySide;
   const isCreator = userId !== null && row.created_by === userId;
+  const emptySeat = row.white_id ? "black" : "white";
 
   let noticeBlock: React.ReactNode = null;
-  if (row.status === "waiting") {
+  if (row.status === "waiting" && isCreator) {
     noticeBlock = (
-      <div className="rounded-md border border-gold/60 bg-gold/15 px-3 py-3">
-        <p className="font-display text-sm font-bold text-ink">
-          {isCreator ? "Your challenge is posted" : "An open challenge awaits"}
-        </p>
-        <p className="text-ink-soft">
-          {isCreator
-            ? "Send this link to your rival. The battle begins when they claim the empty seat."
-            : "Claim the empty seat to accept the duel."}
-        </p>
-        {isCreator && (
-          <div className="mt-2 flex items-center gap-2 rounded border border-walnut/30 bg-[#fbf4e2] px-2 py-1.5">
-            <Link2 className="h-4 w-4 shrink-0 text-walnut" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink" title={shareUrl}>
-              {shareUrl}
-            </span>
-            <button
-              type="button"
-              onClick={copyLink}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold text-walnut hover:bg-walnut/10"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  } else if (opponentOffer && row.status === "active") {
-    noticeBlock = (
-      <div className="rounded-md border border-gold/60 bg-gold/15 px-3 py-2.5" role="status">
-        <p className="flex items-center gap-2 font-display text-sm font-bold text-ink">
-          <Handshake className="h-4 w-4" aria-hidden="true" /> Your rival proposes a truce
-        </p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <PanelButton primary disabled={busy} onClick={() => callRpc("respond_draw", { accept: true })}>
-            Accept
-          </PanelButton>
-          <PanelButton disabled={busy} onClick={() => callRpc("respond_draw", { accept: false })}>
-            Decline
-          </PanelButton>
+      <RailNotice>
+        <p className="font-serif text-xl text-bone">Your challenge is posted</p>
+        <p className="mt-1">Share the link. The game begins when someone takes the other seat.</p>
+        <div className="mt-3 flex items-center gap-1 rounded-sm border border-rule-strong bg-panel-raised py-1 pl-3 pr-1">
+          <span className="min-w-0 flex-1 truncate text-xs text-ash" title={shareUrl}>
+            {shareUrl}
+          </span>
+          <button type="button" onClick={copyLink} className={button({ variant: "ghost", size: "sm" })}>
+            {copied ? <Check className="h-3.5 w-3.5" strokeWidth={1.8} /> : <Copy className="h-3.5 w-3.5" strokeWidth={1.8} />}
+            {copied ? "Copied" : "Copy link"}
+          </button>
         </div>
-      </div>
+      </RailNotice>
     );
-  } else if (ownOffer && row.status === "active") {
+  } else if (row.status === "waiting") {
     noticeBlock = (
-      <p className="rounded-md border border-walnut/30 bg-walnut/10 px-3 py-2 text-ink-soft italic" role="status">
-        Your offer of a truce awaits an answer.
-      </p>
+      <RailNotice>
+        <p className="font-serif text-xl text-bone">An open challenge</p>
+        <p className="mt-1">Take the {emptySeat} pieces to accept. The game is rated.</p>
+      </RailNotice>
     );
-  } else if (!mySide && row.status === "active") {
+  } else if (row.status === "active" && opponentOffer) {
     noticeBlock = (
-      <p className="flex items-center gap-2 rounded-md border border-walnut/30 bg-walnut/10 px-3 py-2 text-ink-soft">
-        <Eye className="h-4 w-4" aria-hidden="true" /> You are watching from the gallery.
-        {row.draw_offer && ` ${row.draw_offer === "white" ? "White" : "Black"} has proposed a truce.`}
-      </p>
+      <RailNotice>
+        <p className="text-bone">Your opponent offers a draw.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => callRpc("respond_draw", { accept: true })}
+            className={button({ size: "sm" })}
+          >
+            Accept draw
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => callRpc("respond_draw", { accept: false })}
+            className={button({ variant: "secondary", size: "sm" })}
+          >
+            Decline
+          </button>
+        </div>
+      </RailNotice>
+    );
+  } else if (row.status === "active" && ownOffer) {
+    noticeBlock = <RailNotice>You offered a draw. Waiting for a reply.</RailNotice>;
+  } else if (row.status === "active" && !mySide) {
+    noticeBlock = (
+      <RailNotice>
+        You are watching from the gallery.
+        {row.draw_offer && ` ${row.draw_offer === "white" ? "White" : "Black"} has offered a draw.`}
+      </RailNotice>
     );
   }
 
@@ -443,40 +454,51 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
   if (row.status === "waiting") {
     if (isCreator) {
       actions = (
-        <PanelButton className="col-span-2" disabled={busy} onClick={() => callRpc("abort_game")}>
-          <X className="h-4 w-4" aria-hidden="true" /> Withdraw Challenge
-        </PanelButton>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => callRpc("abort_game")}
+          className={`${button({ variant: "secondary", size: "sm" })} col-span-2`}
+        >
+          Withdraw challenge
+        </button>
       );
     } else if (userId) {
-      const empty = row.white_id ? "Black" : "White";
       actions = (
-        <PanelButton primary className="col-span-2" disabled={busy} onClick={() => callRpc("join_game")}>
-          <Swords className="h-4 w-4" aria-hidden="true" /> Claim the {empty} Seat
-        </PanelButton>
+        <button type="button" disabled={busy} onClick={() => callRpc("join_game")} className={`${button()} col-span-2`}>
+          Take the {emptySeat} pieces
+        </button>
       );
     } else {
       actions = (
-        <Link
-          href={`/login?next=${encodeURIComponent(`/play/${gameId}`)}`}
-          className="col-span-2 inline-flex items-center justify-center gap-2 rounded-md border border-gold bg-walnut px-3 py-2 font-display text-sm font-semibold text-parchment-light shadow transition hover:bg-walnut-dark"
-        >
-          <LogIn className="h-4 w-4" aria-hidden="true" /> Sign In to Accept
+        <Link href={`/login?next=${encodeURIComponent(`/play/${gameId}`)}`} className={`${button()} col-span-2`}>
+          Sign in to accept
         </Link>
       );
     }
   } else if (row.status === "active" && mySide) {
     actions = (
       <>
-        <PanelButton disabled={busy || !!ownOffer} onClick={() => callRpc("offer_draw")}>
-          <Handshake className="h-4 w-4" aria-hidden="true" /> {ownOffer ? "Truce Offered" : "Offer Truce"}
-        </PanelButton>
+        <button
+          type="button"
+          disabled={busy || ownOffer}
+          onClick={() => callRpc("offer_draw")}
+          className={button({ variant: "secondary", size: "sm" })}
+        >
+          <Handshake className="h-3.5 w-3.5" strokeWidth={1.8} /> {ownOffer ? "Draw offered" : "Offer draw"}
+        </button>
         {canAbort ? (
-          <PanelButton disabled={busy} onClick={() => callRpc("abort_game")}>
-            <X className="h-4 w-4" aria-hidden="true" /> Call It Off
-          </PanelButton>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => callRpc("abort_game")}
+            className={button({ variant: "secondary", size: "sm" })}
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={1.8} /> Abort
+          </button>
         ) : (
-          <PanelButton
-            primary={confirmResign}
+          <button
+            type="button"
             disabled={busy}
             onClick={() => {
               if (confirmResign) {
@@ -486,83 +508,88 @@ export default function OnlineGame({ initialGame, initialPlayers, userId, shareU
                 setConfirmResign(true);
               }
             }}
+            className={button({ variant: confirmResign ? "danger" : "secondary", size: "sm" })}
           >
-            <Flag className="h-4 w-4" aria-hidden="true" /> {confirmResign ? "Truly Yield?" : "Resign"}
-          </PanelButton>
+            <Flag className="h-3.5 w-3.5" strokeWidth={1.8} /> {confirmResign ? "Confirm resign" : "Resign"}
+          </button>
         )}
       </>
     );
-  } else if (row.status === "finished" || row.status === "aborted") {
+  } else if (over) {
     actions = (
-      <Link
-        href="/play"
-        className="col-span-2 inline-flex items-center justify-center gap-2 rounded-md border border-gold bg-walnut px-3 py-2 font-display text-sm font-semibold text-parchment-light shadow transition hover:bg-walnut-dark"
-      >
-        <Swords className="h-4 w-4" aria-hidden="true" /> Seek Another Duel
+      <Link href="/play" className={`${button({ size: "sm" })} col-span-2`}>
+        Find another game
       </Link>
     );
   }
 
-  const showResult = (row.status === "finished" || row.status === "aborted") && !resultDismissed;
-  const topSide = otherSide(orientation);
+  const winner = winnerColor(row);
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-6 px-4 pb-6 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8 lg:px-8">
-        <div className={`flex flex-col justify-center ${ONLINE_BOARD_CLASS}`}>
-          {bars[topSide]}
-          <div className={row.status === "waiting" ? "opacity-60 saturate-50" : ""}>
+      <GameShell
+        board={
+          <div className={row.status === "waiting" ? "opacity-60 saturate-[0.65]" : undefined}>
             <ChessBoardView
               id={`online-${gameId}`}
               game={game}
               orientation={orientation}
               movableColor={row.status === "active" && mySide ? (mySide === "white" ? "w" : "b") : null}
               onMove={handleMove}
-              className="w-full"
             />
           </div>
-          {bars[orientation]}
-        </div>
-        <div className="w-full max-w-md lg:w-[22rem] lg:max-w-none">
-          <ChroniclePanel
-            turn={game.turn()}
-            inCheck={game.inCheck()}
-            isOver={row.status === "finished" || row.status === "aborted"}
-            overHint={row.status === "aborted" ? "Called off; no ratings changed" : "The result is entered in the ledger"}
-            sanHistory={game.history()}
-            captured={capturedPieces(game)}
-            balance={materialBalance(game)}
-            pgn={row.pgn ?? game.pgn()}
-            muted={muted}
-            onToggleMute={toggleMute}
-            notice={
-              <>
-                {noticeBlock}
-                {notice && (
-                  <p
-                    role="alert"
-                    className="flex items-start justify-between gap-2 rounded-md border border-blood/40 bg-blood/10 px-3 py-2 text-blood"
+        }
+        top={strip(otherSide(orientation))}
+        bottom={strip(orientation)}
+        side={
+          <>
+            <RailHeader
+              eyebrow={`Rated · ${timeControlLabel(row.time_control)}`}
+              status={status}
+              controls={
+                <>
+                  <IconButton label="Flip the board" onClick={() => setFlipped(!flipped)} pressed={flipped}>
+                    <ArrowDownUp className="h-4 w-4" strokeWidth={1.6} />
+                  </IconButton>
+                  <IconButton label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>
+                    {muted ? (
+                      <VolumeX className="h-4 w-4" strokeWidth={1.6} />
+                    ) : (
+                      <Volume2 className="h-4 w-4" strokeWidth={1.6} />
+                    )}
+                  </IconButton>
+                </>
+              }
+            />
+            <Scoresheet
+              moves={game.history()}
+              pgn={row.pgn ?? game.pgn()}
+              result={finished ? scoreLine(winner) : null}
+              resultNote={finished ? describeResult(row).label : null}
+            />
+            {noticeBlock}
+            {notice && (
+              <RailNotice tone="alert">
+                <span className="flex items-start justify-between gap-3">
+                  {notice}
+                  <button
+                    type="button"
+                    onClick={() => setNotice(null)}
+                    aria-label="Dismiss"
+                    className="text-claret-light/70 hover:text-claret-light"
                   >
-                    {notice}
-                    <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">
-                      <X className="h-4 w-4" />
-                    </button>
-                  </p>
-                )}
-              </>
-            }
-            actions={actions}
-          />
-        </div>
-      </div>
+                    <X className="h-4 w-4" strokeWidth={1.8} />
+                  </button>
+                </span>
+              </RailNotice>
+            )}
+            {actions && <RailActions>{actions}</RailActions>}
+          </>
+        }
+      />
 
-      {showResult && (
-        <OnlineResultModal
-          row={row}
-          players={{ white: whitePlayer, black: blackPlayer }}
-          mySide={mySide}
-          onClose={() => setResultDismissed(true)}
-        />
+      {over && !resultDismissed && (
+        <OnlineResultModal row={row} players={seats} mySide={mySide} onClose={() => setResultDismissed(true)} />
       )}
     </>
   );

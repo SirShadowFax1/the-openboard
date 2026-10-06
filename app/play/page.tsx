@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Eye, LogIn, Swords, Users } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { TitleCrest } from "@/components/Heraldry";
 import ChallengeForm from "@/components/online/ChallengeForm";
-import TitleCrest from "@/components/TitleCrest";
 import { getSession } from "@/lib/profile";
 import { timeControlLabel, type GameStatus, type PlayerInfo } from "@/lib/online";
 import { createClient } from "@/lib/supabase/server";
 import { getCourtTitle } from "@/lib/titles";
+import { button, cx } from "@/lib/ui";
 
 export const metadata: Metadata = {
   title: "The Lists · The OpenBoard",
-  description: "Issue a challenge, accept an open duel, or watch a battle in progress.",
+  description: "Post a challenge, accept an open one, or watch a game in progress.",
 };
 
 type LobbyGame = {
@@ -40,51 +41,78 @@ async function loadLobby(): Promise<LobbyGame[]> {
   return (data ?? []) as unknown as LobbyGame[];
 }
 
-function PlayerName({ player }: { player: PlayerInfo | null }) {
-  if (!player) return <span className="text-parchment/50 italic">empty seat</span>;
-  const title = getCourtTitle(player.rating).name;
+function Seat({ color, player }: { color: "w" | "b"; player: PlayerInfo | null }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
-      <TitleCrest title={title} className="h-3.5 w-3.5 shrink-0 text-gold" />
-      <span className="truncate font-semibold text-parchment-light">{player.username}</span>
-      <span className="text-sm text-gold-light tabular-nums">{player.rating}</span>
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span
+        className={cx(
+          "h-2 w-2 shrink-0 rounded-full",
+          color === "w" ? "bg-[#f2ebdd]" : "bg-[#221c17] ring-1 ring-inset ring-bone/35",
+        )}
+        aria-hidden="true"
+      />
+      {player ? (
+        <>
+          <TitleCrest title={getCourtTitle(player.rating).name} className="h-3.5 w-3.5 shrink-0 text-brass" />
+          <span className="truncate text-sm font-medium text-bone">{player.username}</span>
+          <span className="shrink-0 text-xs text-smoke tnum">{player.rating}</span>
+        </>
+      ) : (
+        <span className="text-sm italic text-smoke">Open seat</span>
+      )}
     </span>
   );
 }
 
-function GameRowItem({ game, cta, primary = false }: { game: LobbyGame; cta: string; primary?: boolean }) {
-  return (
-    <li className="flex items-center gap-3 rounded-md border border-gold/20 bg-white/[0.03] px-3 py-2.5">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
-        <PlayerName player={game.white} />
-        <span className="hidden text-gold/50 sm:inline">vs</span>
-        <PlayerName player={game.black} />
-      </div>
-      <span className="hidden shrink-0 text-sm text-parchment/60 md:inline">
-        {timeControlLabel(game.time_control)}
-        {game.status === "active" && ` · move ${Math.floor(game.moves_uci.length / 2) + 1}`}
-      </span>
-      <Link
-        href={`/play/${game.id}`}
-        className={`shrink-0 rounded-md border px-3 py-1.5 font-display text-sm font-bold transition ${
-          primary
-            ? "border-gold bg-walnut text-gold-light hover:bg-walnut-dark"
-            : "border-gold/40 text-parchment hover:border-gold hover:text-gold-light"
-        }`}
-      >
-        {cta}
-      </Link>
-    </li>
-  );
-}
-
-function Section({ title, icon: Icon, children }: { title: string; icon: typeof Swords; children: React.ReactNode }) {
+function GameList({
+  title,
+  games,
+  action,
+  empty,
+}: {
+  title: string;
+  games: LobbyGame[];
+  action: (game: LobbyGame) => { label: string; primary?: boolean };
+  empty: string;
+}) {
   return (
     <section>
-      <h2 className="mb-2 flex items-center gap-2 font-display text-sm font-bold tracking-[0.2em] text-gold-light uppercase">
-        <Icon className="h-4 w-4" aria-hidden="true" /> {title}
-      </h2>
-      {children}
+      <div className="flex items-baseline justify-between border-b border-rule pb-3">
+        <h2 className="font-serif text-[1.75rem] font-medium leading-none text-bone">{title}</h2>
+        <span className="text-xs text-smoke tnum">{games.length || ""}</span>
+      </div>
+      {games.length === 0 ? (
+        <p className="py-8 font-serif text-lg italic text-smoke">{empty}</p>
+      ) : (
+        <ul>
+          {games.map((game) => {
+            const { label, primary } = action(game);
+            return (
+              <li
+                key={game.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b border-rule py-4 sm:grid-cols-[minmax(0,1fr)_9rem_auto]"
+              >
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <Seat color="w" player={game.white} />
+                  <Seat color="b" player={game.black} />
+                </div>
+                <span className="hidden text-sm text-ash tnum sm:block">
+                  {timeControlLabel(game.time_control)}
+                  {game.status === "active" && (
+                    <span className="block text-xs text-smoke">Move {Math.floor(game.moves_uci.length / 2) + 1}</span>
+                  )}
+                </span>
+                <Link
+                  href={`/play/${game.id}`}
+                  className={button({ variant: primary ? "primary" : "secondary", size: "sm" })}
+                >
+                  {label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
@@ -99,85 +127,74 @@ export default async function LobbyPage() {
   const live = games.filter((g) => g.status === "active" && !isMine(g));
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-10 lg:flex-row lg:items-start">
-      <div className="lg:w-[26rem] lg:shrink-0">
-        <p className="font-display text-xs tracking-[0.4em] text-parchment/60 uppercase">The Lists</p>
-        <h1 className="mt-1 font-display text-4xl font-black">
-          <span className="gold-text">Challenge a Rival</span>
+    <main className="mx-auto w-full max-w-[90rem] flex-1 px-5 py-12 lg:px-10 lg:py-16">
+      <header className="max-w-2xl animate-rise">
+        <p className="eyebrow">The Lists</p>
+        <h1 className="mt-4 font-serif text-[3.25rem] font-medium leading-[1] tracking-[-0.01em] text-bone sm:text-[4rem]">
+          Challenge a rival
         </h1>
-        <p className="mt-2 text-lg text-parchment/80 italic">
-          Every duel is rated. Win to climb the court; lose and the court remembers.
+        <p className="mt-5 text-[1.0625rem] leading-relaxed text-ash">
+          Every game here is rated. Choose a clock, post the challenge, and send the link to your opponent.
         </p>
+      </header>
 
-        <div className="parchment relative mt-6 rounded-md border-2 border-gold/60 px-5 py-6">
-          <div className="pointer-events-none absolute inset-1.5 rounded-sm border border-walnut/30" />
-          <div className="relative">
+      <div className="mt-14 grid gap-14 lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-20">
+        <div>
+          <section className="rounded-md border border-rule bg-panel p-6 sm:p-8" aria-labelledby="new-game">
+            <h2 id="new-game" className="font-serif text-[1.75rem] font-medium leading-none text-bone">
+              New game
+            </h2>
             {session ? (
               <ChallengeForm />
             ) : (
-              <div className="flex flex-col items-center gap-3 text-center">
-                <p className="text-lg text-ink-soft">Only sworn members of the court may issue challenges.</p>
-                <Link
-                  href="/login?next=/play"
-                  className="inline-flex items-center gap-2 rounded-md border-2 border-gold bg-walnut px-5 py-2.5 font-display text-sm font-bold text-gold-light shadow hover:bg-walnut-dark"
-                >
-                  <LogIn className="h-4 w-4" aria-hidden="true" /> Sign In to Challenge
-                </Link>
+              <div className="mt-5">
+                <p className="text-sm leading-relaxed text-ash">Members can post rated challenges. Sign in, or join the club in a minute.</p>
+                <div className="mt-6 grid gap-2">
+                  <Link href="/login?next=/play" className={button({ block: true })}>
+                    Sign in to play
+                  </Link>
+                  <Link href="/login?mode=register&next=/play" className={button({ variant: "secondary", block: true })}>
+                    Join the club
+                  </Link>
+                </div>
               </div>
             )}
-          </div>
+          </section>
+
+          <Link
+            href="/play/local"
+            className="group mt-3 flex items-center justify-between gap-4 rounded-md border border-rule px-6 py-5 transition-colors hover:border-rule-strong sm:px-8"
+          >
+            <span>
+              <span className="block text-sm font-medium text-bone">Local hotseat</span>
+              <span className="mt-0.5 block text-sm text-smoke">Two players, one board. Unrated.</span>
+            </span>
+            <ArrowRight className="h-4 w-4 text-smoke transition-colors group-hover:text-bone" strokeWidth={1.6} />
+          </Link>
         </div>
 
-        <Link
-          href="/play/local"
-          className="mt-4 flex items-center justify-between rounded-md border border-gold/25 bg-white/[0.03] px-4 py-3 transition hover:border-gold/60"
-        >
-          <span>
-            <span className="block font-display text-sm font-bold text-parchment-light">Local Hotseat</span>
-            <span className="text-parchment/70">Two players, one board, no rating at stake.</span>
-          </span>
-          <Users className="h-5 w-5 text-gold" aria-hidden="true" />
-        </Link>
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-8">
-        {mine.length > 0 && (
-          <Section title="Your Battles" icon={Swords}>
-            <ul className="flex flex-col gap-2">
-              {mine.map((g) => (
-                <GameRowItem key={g.id} game={g} cta={g.status === "waiting" ? "View" : "Resume"} primary />
-              ))}
-            </ul>
-          </Section>
-        )}
-
-        <Section title="Open Challenges" icon={Swords}>
-          {open.length ? (
-            <ul className="flex flex-col gap-2">
-              {open.map((g) => (
-                <GameRowItem key={g.id} game={g} cta="Accept" primary />
-              ))}
-            </ul>
-          ) : (
-            <p className="rounded-md border border-dashed border-gold/25 px-4 py-6 text-center text-parchment/60 italic">
-              No challenges hang upon the board. Issue one and share its link.
-            </p>
+        <div className="flex min-w-0 flex-col gap-14">
+          {mine.length > 0 && (
+            <GameList
+              title="Your games"
+              games={mine}
+              action={(g) => ({ label: g.status === "waiting" ? "View" : "Resume", primary: true })}
+              empty=""
+            />
           )}
-        </Section>
-
-        <Section title="Battles in Progress" icon={Eye}>
-          {live.length ? (
-            <ul className="flex flex-col gap-2">
-              {live.map((g) => (
-                <GameRowItem key={g.id} game={g} cta="Watch" />
-              ))}
-            </ul>
-          ) : (
-            <p className="rounded-md border border-dashed border-gold/25 px-4 py-6 text-center text-parchment/60 italic">
-              The lists are quiet. No battles are being fought.
-            </p>
-          )}
-        </Section>
+          <GameList
+            title="Open challenges"
+            games={open}
+            action={() => ({ label: "Accept", primary: true })}
+            empty="No challenges are waiting. Post one and share the link."
+          />
+          <GameList
+            title="In progress"
+            games={live}
+            action={() => ({ label: "Watch" })}
+            empty="No games are being played right now."
+          />
+        </div>
       </div>
     </main>
   );

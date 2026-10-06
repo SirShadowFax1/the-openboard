@@ -1,18 +1,10 @@
 import { Chess, type PieceSymbol, type Square } from "chess.js";
-import type { MoveInput } from "@/lib/chess";
+import { proclaim, type Ending, type MoveInput } from "@/lib/chess";
 import { getCourtTitle } from "@/lib/titles";
 
 export type Side = "white" | "black";
 export type GameStatus = "waiting" | "active" | "finished" | "aborted";
-export type Termination =
-  | "checkmate"
-  | "resignation"
-  | "timeout"
-  | "stalemate"
-  | "insufficient"
-  | "threefold"
-  | "fifty"
-  | "agreement";
+export type Termination = Ending;
 
 /** Row shape of public.games (supabase/schema.sql). */
 export type GameRow = {
@@ -60,7 +52,7 @@ export const TIME_CONTROLS = [
 
 export function timeControlLabel(seconds: number): string {
   const tc = TIME_CONTROLS.find((t) => t.seconds === seconds);
-  return tc ? `${tc.minutes} min ${tc.name}` : `${Math.round(seconds / 60)} min`;
+  return tc ? `${tc.name} ${tc.minutes}+0` : `${Math.round(seconds / 60)}+0`;
 }
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,34 +97,19 @@ export function formatClock(ms: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-const SIDE_NAME: Record<Side, string> = { white: "White", black: "Black" };
+/** The winner as a chess.js colour, or null for a draw or an unfinished game. */
+export function winnerColor(row: Pick<GameRow, "result">): "w" | "b" | null {
+  return row.result === "white" ? "w" : row.result === "black" ? "b" : null;
+}
 
-/** Royal headline for a finished online game. */
-export function describeResult(row: Pick<GameRow, "result" | "termination">): { title: string; subtitle: string } {
-  const winner = row.result === "white" || row.result === "black" ? SIDE_NAME[row.result] : null;
-  const loser = row.result === "white" ? "Black" : row.result === "black" ? "White" : null;
-  switch (row.termination) {
-    case "checkmate":
-      return { title: "The Crown Falls", subtitle: `${winner} Claims the Realm` };
-    case "resignation":
-      return { title: "The Sword Is Laid Down", subtitle: `${loser} Yields — ${winner} Claims the Realm` };
-    case "timeout":
-      return winner
-        ? { title: "The Sands Have Run Out", subtitle: `${loser}'s Hourglass Is Empty — ${winner} Claims the Realm` }
-        : { title: "The Sands Have Run Out", subtitle: "A Truce: No Strength Remains to Take the Crown" };
-    case "agreement":
-      return { title: "A Peace Is Sworn", subtitle: "Draw by Agreement" };
-    case "stalemate":
-      return { title: "A Hollow Throne", subtitle: "Stalemate: Neither House May Rule" };
-    case "threefold":
-      return { title: "The Wheel Turns Thrice", subtitle: "Draw by Threefold Repetition" };
-    case "insufficient":
-      return { title: "Swords Too Few", subtitle: "Draw by Insufficient Material" };
-    case "fifty":
-      return { title: "The Long Truce", subtitle: "Draw by the Fifty-Move Rule" };
-    default:
-      return { title: "The Battle Is Ended", subtitle: "" };
-  }
+/** The herald's proclamation for a finished online game. */
+export function describeResult(row: Pick<GameRow, "result" | "termination">): {
+  label: string;
+  title: string;
+  subtitle: string;
+} {
+  if (!row.termination) return { label: "Finished", title: "The Battle Is Ended", subtitle: "" };
+  return proclaim(row.termination, winnerColor(row));
 }
 
 export type Payout = {

@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { Swords } from "lucide-react";
 import OnlineGame from "@/components/online/OnlineGame";
 import { getSession } from "@/lib/profile";
-import { GAME_COLUMNS, timeControlLabel, UUID_PATTERN, type GameRow, type PlayerInfo } from "@/lib/online";
+import { GAME_COLUMNS, UUID_PATTERN, type GameRow, type PlayerInfo } from "@/lib/online";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Rated Duel · The OpenBoard",
-  description: "A rated game of chess at The OpenBoard. Claim the empty seat or watch from the gallery.",
+  title: "Rated Game · The OpenBoard",
+  description: "A rated game at The OpenBoard. Take the empty seat, or watch from the gallery.",
 };
 
 export default async function OnlineGamePage({ params }: PageProps<"/play/[gameId]">) {
@@ -33,13 +32,7 @@ export default async function OnlineGamePage({ params }: PageProps<"/play/[gameI
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="flex items-center justify-center px-4 py-3 lg:px-8">
-        <h1 className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-wider sm:text-xl">
-          <Swords className="h-5 w-5 text-gold" aria-hidden="true" />
-          <span className="gold-text">Rated Duel</span>
-          <span className="font-normal text-parchment/60">· {timeControlLabel(game.time_control)}</span>
-        </h1>
-      </header>
+      <h1 className="sr-only">Rated game</h1>
       <OnlineGame
         key={gameId}
         initialGame={game}

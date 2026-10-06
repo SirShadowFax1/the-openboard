@@ -1,61 +1,32 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { KeyRound, Loader2, Mail, ScrollText, ShieldCheck, User } from "lucide-react";
+import { useActionState, useState, type InputHTMLAttributes } from "react";
+import { Loader2 } from "lucide-react";
 import { signIn, signUp, type AuthFormState } from "@/app/login/actions";
+import { ClubCrest } from "@/components/Heraldry";
+import { button, cx } from "@/lib/ui";
 
 type Mode = "signin" | "register";
 
 const INITIAL: AuthFormState = { status: "idle" };
 
-function Field({
-  icon: Icon,
-  label,
-  hint,
-  ...input
-}: {
-  icon: typeof Mail;
-  label: string;
-  hint?: string;
-} & React.InputHTMLAttributes<HTMLInputElement>) {
+function Field({ label, hint, ...input }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="block text-left">
-      <span className="font-display text-xs font-bold tracking-[0.18em] text-ink-soft uppercase">{label}</span>
-      <span className="mt-1 flex items-center gap-2 rounded-md border border-walnut/40 bg-[#fbf4e2] px-3 shadow-inner focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/40">
-        <Icon className="h-4 w-4 shrink-0 text-walnut/70" aria-hidden="true" />
-        <input
-          {...input}
-          className="w-full bg-transparent py-2.5 text-lg text-ink placeholder:text-ink-soft/50 focus:outline-none"
-        />
-      </span>
-      {hint && <span className="mt-1 block text-sm text-ink-soft/80 italic">{hint}</span>}
+    <label className="block">
+      <span className="text-[0.75rem] font-medium tracking-[0.04em] text-ash">{label}</span>
+      <input
+        {...input}
+        className="mt-2 block h-11 w-full rounded-sm border border-rule-strong bg-panel-raised px-3.5 text-[0.9375rem] text-bone transition-colors placeholder:text-smoke/70 focus:border-brass focus:outline-none"
+      />
+      {hint && <span className="mt-1.5 block text-xs text-smoke">{hint}</span>}
     </label>
   );
 }
 
-function SubmitButton({ pending, children }: { pending: boolean; children: React.ReactNode }) {
+function ErrorLine({ state }: { state: AuthFormState }) {
+  if (state.status !== "error" || !state.message) return null;
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="inline-flex w-full items-center justify-center gap-2 rounded-md border-2 border-gold bg-gradient-to-b from-walnut to-walnut-dark px-4 py-3 font-display text-base font-bold tracking-wider text-gold-light shadow-[0_6px_16px_rgba(0,0,0,0.35)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-wait disabled:opacity-70"
-    >
-      {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-      {children}
-    </button>
-  );
-}
-
-function Message({ state }: { state: AuthFormState }) {
-  if (state.status === "idle" || !state.message) return null;
-  const isError = state.status === "error";
-  return (
-    <p
-      role={isError ? "alert" : "status"}
-      className={`rounded-md border px-3 py-2 text-left ${
-        isError ? "border-blood/40 bg-blood/10 text-blood" : "border-walnut/40 bg-gold/20 text-ink"
-      }`}
-    >
+    <p role="alert" className="border-l border-claret pl-3 text-sm text-claret-light">
       {state.message}
     </p>
   );
@@ -76,147 +47,112 @@ export default function AuthForm({
     signIn,
     initialError ? { status: "error", message: initialError } : INITIAL,
   );
-  const [signUpState, signUpAction, signUpPending] = useActionState(signUp, INITIAL);
+  const [signUpState, signUpAction, signUpPending] = useActionState<AuthFormState, FormData>(signUp, INITIAL);
 
-  const tabClass = (active: boolean) =>
-    `flex-1 rounded-t-md px-3 py-2.5 font-display text-sm font-bold tracking-wider transition ${
-      active ? "bg-parchment-light text-ink" : "text-parchment/70 hover:text-gold-light"
-    }`;
+  if (mode === "register" && signUpState.status === "check-email") {
+    return (
+      <div className="text-center" role="status">
+        <ClubCrest className="mx-auto h-10 w-10 text-brass" />
+        <h1 className="mt-7 font-serif text-[2.75rem] font-medium leading-none text-bone">Check your inbox</h1>
+        <p className="mt-4 text-[0.9375rem] leading-relaxed text-ash">{signUpState.message}</p>
+        <button type="button" onClick={() => setMode("signin")} className={`${button({ variant: "secondary" })} mt-8`}>
+          I&rsquo;ve confirmed, sign me in
+        </button>
+      </div>
+    );
+  }
+
+  const tab = (value: Mode, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={mode === value}
+      onClick={() => setMode(value)}
+      className={cx(
+        "relative pb-3 text-sm font-medium transition-colors",
+        mode === value ? "text-bone" : "text-smoke hover:text-ash",
+      )}
+    >
+      {label}
+      {mode === value && <span className="absolute inset-x-0 -bottom-px h-px bg-brass" aria-hidden="true" />}
+    </button>
+  );
 
   return (
-    <div className="w-full max-w-md">
-      <div className="flex gap-1 px-2" role="tablist" aria-label="Sign in or register">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "signin"}
-          className={tabClass(mode === "signin")}
-          onClick={() => setMode("signin")}
-        >
-          Enter the Hall
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "register"}
-          className={tabClass(mode === "register")}
-          onClick={() => setMode("register")}
-        >
-          Join the Court
-        </button>
+    <div>
+      <div className="text-center">
+        <ClubCrest className="mx-auto h-10 w-10 text-brass" />
+        <h1 className="mt-7 font-serif text-[2.75rem] font-medium leading-none text-bone">
+          {mode === "signin" ? "Welcome back" : "Join the club"}
+        </h1>
+        <p className="mt-4 text-[0.9375rem] text-ash">
+          {mode === "signin"
+            ? "Sign in to take your seat at the board."
+            : "Every member begins as a Squire, rated 800."}
+        </p>
       </div>
 
-      <div className="parchment relative rounded-md border-2 border-gold/60 px-6 py-7 sm:px-8">
-        <div className="pointer-events-none absolute inset-1.5 rounded-sm border border-walnut/30" />
-
-        {mode === "signin" ? (
-          <form action={signInAction} className="relative flex flex-col gap-4">
-            <input type="hidden" name="next" value={next} />
-            <div className="text-center">
-              <ShieldCheck className="mx-auto h-9 w-9 text-walnut" strokeWidth={1.5} aria-hidden="true" />
-              <h1 className="mt-2 font-display text-2xl font-bold text-ink">Return to Court</h1>
-              <p className="text-ink-soft italic">State your name at the gate, traveller.</p>
-            </div>
-            <Message state={signInState} />
-            <Field
-              icon={Mail}
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              defaultValue={signInState.fields?.email}
-              placeholder="you@realm.com"
-            />
-            <Field
-              icon={KeyRound}
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-            <SubmitButton pending={signInPending}>Enter the Hall</SubmitButton>
-            <p className="text-center text-ink-soft">
-              New to the realm?{" "}
-              <button
-                type="button"
-                onClick={() => setMode("register")}
-                className="font-semibold text-walnut underline decoration-gold underline-offset-4 hover:text-ink"
-              >
-                Join the court
-              </button>
-            </p>
-          </form>
-        ) : signUpState.status === "check-email" ? (
-          <div className="relative flex flex-col items-center gap-3 text-center" role="status">
-            <ScrollText className="h-10 w-10 text-walnut" strokeWidth={1.5} aria-hidden="true" />
-            <h1 className="font-display text-2xl font-bold text-ink">A Summons Is Sent</h1>
-            <p className="text-lg text-ink-soft italic">{signUpState.message}</p>
-            <button
-              type="button"
-              onClick={() => setMode("signin")}
-              className="mt-2 font-semibold text-walnut underline decoration-gold underline-offset-4 hover:text-ink"
-            >
-              I have answered it — let me in
-            </button>
-          </div>
-        ) : (
-          <form action={signUpAction} className="relative flex flex-col gap-4">
-            <input type="hidden" name="next" value={next} />
-            <div className="text-center">
-              <ScrollText className="mx-auto h-9 w-9 text-walnut" strokeWidth={1.5} aria-hidden="true" />
-              <h1 className="mt-2 font-display text-2xl font-bold text-ink">Join the Court</h1>
-              <p className="text-ink-soft italic">Every player begins as a Squire, rated 800.</p>
-            </div>
-            <Message state={signUpState} />
-            <Field
-              icon={User}
-              label="Name at Court"
-              name="username"
-              autoComplete="username"
-              required
-              minLength={3}
-              maxLength={20}
-              pattern="[A-Za-z0-9_]{3,20}"
-              defaultValue={signUpState.fields?.username}
-              placeholder="Sir_Lancelot"
-              hint="3–20 letters, numbers or underscores."
-            />
-            <Field
-              icon={Mail}
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              defaultValue={signUpState.fields?.email}
-              placeholder="you@realm.com"
-            />
-            <Field
-              icon={KeyRound}
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              hint="At least 8 characters."
-            />
-            <SubmitButton pending={signUpPending}>Swear Fealty</SubmitButton>
-            <p className="text-center text-ink-soft">
-              Already sworn in?{" "}
-              <button
-                type="button"
-                onClick={() => setMode("signin")}
-                className="font-semibold text-walnut underline decoration-gold underline-offset-4 hover:text-ink"
-              >
-                Enter the hall
-              </button>
-            </p>
-          </form>
-        )}
+      <div className="mt-10 flex justify-center gap-8 border-b border-rule" role="tablist" aria-label="Sign in or register">
+        {tab("signin", "Sign in")}
+        {tab("register", "Create account")}
       </div>
+
+      {mode === "signin" ? (
+        <form action={signInAction} className="mt-8 flex flex-col gap-5">
+          <input type="hidden" name="next" value={next} />
+          <ErrorLine state={signInState} />
+          <Field
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            defaultValue={signInState.fields?.email}
+          />
+          <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+          <button type="submit" disabled={signInPending} className={`${button({ size: "lg", block: true })} mt-2`}>
+            {signInPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            Sign in
+          </button>
+        </form>
+      ) : (
+        <form action={signUpAction} className="mt-8 flex flex-col gap-5">
+          <input type="hidden" name="next" value={next} />
+          <ErrorLine state={signUpState} />
+          <Field
+            label="Username"
+            name="username"
+            autoComplete="username"
+            required
+            minLength={3}
+            maxLength={20}
+            pattern="[A-Za-z0-9_]{3,20}"
+            defaultValue={signUpState.fields?.username}
+            hint="3–20 letters, numbers or underscores. Shown on the court rolls."
+          />
+          <Field
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            defaultValue={signUpState.fields?.email}
+          />
+          <Field
+            label="Password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            hint="At least 8 characters."
+          />
+          <button type="submit" disabled={signUpPending} className={`${button({ size: "lg", block: true })} mt-2`}>
+            {signUpPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            Create account
+          </button>
+        </form>
+      )}
     </div>
   );
 }

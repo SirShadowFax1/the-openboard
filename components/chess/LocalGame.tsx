@@ -1,21 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { RotateCcw, Undo2 } from "lucide-react";
-import { buildGame, capturedPieces, getOutcome, materialBalance, type MoveInput } from "@/lib/chess";
-import { playMoveSounds, setMuted } from "@/lib/sound";
-import ChessBoardView, { BOARD_SIZE_CLASS } from "./ChessBoardView";
-import ChroniclePanel, { PanelButton } from "./ChroniclePanel";
+import type { Color } from "chess.js";
+import { ArrowDownUp, RotateCcw, Undo2, Volume2, VolumeX } from "lucide-react";
+import { playMoveSounds, setMuted } from "@/lib/audio";
+import { buildGame, capturedPieces, COLOR_NAME, getOutcome, materialBalance, outcomeLine, type MoveInput } from "@/lib/chess";
+import { button } from "@/lib/ui";
+import ChessBoardView from "./ChessBoardView";
 import GameOverModal from "./GameOverModal";
+import GameShell, { IconButton, RailActions, RailHeader } from "./GameShell";
+import PlayerStrip from "./PlayerStrip";
+import Scoresheet from "./Scoresheet";
 
 export default function LocalGame() {
   const [moves, setMoves] = useState<MoveInput[]>([]);
-  // Move count at which the player dismissed the game-over modal.
+  // Move count at which the player dismissed the game-over dialog.
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [muted, setMutedState] = useState(false);
+  const [flipped, setFlipped] = useState(false);
 
   const game = useMemo(() => buildGame(moves), [moves]);
   const outcome = getOutcome(game);
+  const turn = game.turn();
+  const lost = capturedPieces(game);
+  const balance = materialBalance(game);
 
   function commit(input: MoveInput) {
     const next = buildGame(moves);
@@ -42,47 +50,71 @@ export default function LocalGame() {
     setMutedState(!muted);
   }
 
-  const showGameOver = outcome !== null && dismissedAt !== moves.length;
+  const bottomColor: Color = flipped ? "b" : "w";
+  const strip = (color: Color) => (
+    <PlayerStrip
+      color={color}
+      name={COLOR_NAME[color]}
+      taken={color === "w" ? lost.b : lost.w}
+      lead={color === "w" ? balance : -balance}
+      toMove={!outcome && turn === color}
+    />
+  );
+
+  const status = outcome
+    ? outcomeLine(outcome)
+    : `${COLOR_NAME[turn]} to move${game.inCheck() ? " · check" : ""}`;
+  const result = outcome ? (outcome.kind === "checkmate" ? (outcome.winner === "w" ? "1–0" : "0–1") : "½–½") : null;
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-6 px-4 pb-6 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8 lg:px-8">
-        <div className="flex items-center justify-center">
+      <GameShell
+        board={
           <ChessBoardView
             id="local-hotseat"
             game={game}
-            movableColor={outcome ? null : game.turn()}
+            orientation={flipped ? "black" : "white"}
+            movableColor={outcome ? null : turn}
             onMove={commit}
-            className={BOARD_SIZE_CLASS}
           />
-        </div>
-        <div className="w-full max-w-md lg:w-[22rem] lg:max-w-none">
-          <ChroniclePanel
-            turn={game.turn()}
-            inCheck={game.inCheck()}
-            isOver={outcome !== null}
-            overHint="Undo or reset to fight again"
-            sanHistory={game.history()}
-            captured={capturedPieces(game)}
-            balance={materialBalance(game)}
-            pgn={game.pgn()}
-            muted={muted}
-            onToggleMute={toggleMute}
-            actions={
-              <>
-                <PanelButton onClick={handleUndo} disabled={moves.length === 0}>
-                  <Undo2 className="h-4 w-4" aria-hidden="true" /> Undo Move
-                </PanelButton>
-                <PanelButton primary onClick={handleReset} disabled={moves.length === 0}>
-                  <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset Board
-                </PanelButton>
-              </>
-            }
-          />
-        </div>
-      </div>
+        }
+        top={strip(bottomColor === "w" ? "b" : "w")}
+        bottom={strip(bottomColor)}
+        side={
+          <>
+            <RailHeader
+              eyebrow="Local · Hotseat"
+              status={status}
+              controls={
+                <>
+                  <IconButton label="Flip the board" onClick={() => setFlipped(!flipped)} pressed={flipped}>
+                    <ArrowDownUp className="h-4 w-4" strokeWidth={1.6} />
+                  </IconButton>
+                  <IconButton label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>
+                    {muted ? <VolumeX className="h-4 w-4" strokeWidth={1.6} /> : <Volume2 className="h-4 w-4" strokeWidth={1.6} />}
+                  </IconButton>
+                </>
+              }
+            />
+            <Scoresheet
+              moves={game.history()}
+              pgn={game.pgn()}
+              result={result}
+              resultNote={outcome ? outcomeLine(outcome) : null}
+            />
+            <RailActions>
+              <button type="button" onClick={handleUndo} disabled={moves.length === 0} className={button({ variant: "secondary", size: "sm" })}>
+                <Undo2 className="h-3.5 w-3.5" strokeWidth={1.8} /> Undo move
+              </button>
+              <button type="button" onClick={handleReset} disabled={moves.length === 0} className={button({ variant: "secondary", size: "sm" })}>
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} /> Reset board
+              </button>
+            </RailActions>
+          </>
+        }
+      />
 
-      {showGameOver && outcome && (
+      {outcome && dismissedAt !== moves.length && (
         <GameOverModal
           outcome={outcome}
           moveCount={Math.ceil(moves.length / 2)}

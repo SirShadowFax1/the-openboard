@@ -1,88 +1,69 @@
 import Link from "next/link";
-import { Castle, Crown, Shield, Swords, Trophy, Users } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import ImmortalGame from "@/components/home/ImmortalGame";
+import { button } from "@/lib/ui";
 
-const FEATURES = [
+const PILLARS = [
   {
-    icon: Swords,
-    title: "Rated Duels",
-    text: "Challenge a rival across the realm, with live clocks and every move refereed.",
     href: "/play",
+    title: "Rated play",
+    text: "Every move refereed by the house, clocks kept on the server, and Elo settled the moment a game ends.",
+    cta: "Find a game",
   },
   {
-    icon: Shield,
-    title: "Court Titles",
-    text: "Rise from Peasant to Grand Monarch as your Elo climbs, or fall as it sinks.",
     href: "/profile",
+    title: "Court titles",
+    text: "Eight ranks from Peasant to Grand Monarch, each with its own arms, won and lost at the board.",
+    cta: "Your standing",
   },
   {
-    icon: Trophy,
-    title: "The Royal Court",
-    text: "The club's players ranked by Elo, with their records for all to see.",
     href: "/leaderboard",
+    title: "The Royal Court",
+    text: "The club's standings, open to every member: rating, record, and the title each has earned.",
+    cta: "View the court",
   },
 ];
 
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center px-4 py-16 sm:py-24">
-      {/* Banner */}
-      <section className="relative w-full max-w-3xl text-center">
-        <div className="mx-auto mb-6 flex w-fit items-center gap-4 text-gold">
-          <span className="h-px w-12 bg-gradient-to-r from-transparent to-gold sm:w-20" />
-          <Crown className="h-10 w-10 drop-shadow-[0_0_12px_rgba(232,207,122,0.35)]" strokeWidth={1.5} aria-hidden="true" />
-          <span className="h-px w-12 bg-gradient-to-l from-transparent to-gold sm:w-20" />
+    <main className="mx-auto w-full max-w-[90rem] flex-1 px-5 lg:px-10">
+      <section className="grid items-center gap-16 py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] lg:gap-24 lg:py-24">
+        <div className="max-w-xl animate-rise">
+          <p className="eyebrow">The OpenBoard</p>
+          <h1 className="mt-7 font-serif text-[clamp(3.5rem,8vw,6.5rem)] font-medium leading-[0.92] tracking-[-0.02em] text-bone">
+            The Game
+            <br />
+            <span className="italic text-brass-light">of</span> Kings
+          </h1>
+          <p className="mt-8 max-w-md text-[1.0625rem] leading-relaxed text-ash">
+            A chess club for rated games against real rivals, with clocks kept by the house and a court of titles
+            earned one result at a time.
+          </p>
+          <div className="mt-10 flex flex-wrap gap-3">
+            <Link href="/play" className={button({ size: "lg" })}>
+              Challenge a rival
+            </Link>
+            <Link href="/play/local" className={button({ variant: "secondary", size: "lg" })}>
+              Play local hotseat
+            </Link>
+          </div>
         </div>
-
-        <p className="font-display text-xs tracking-[0.45em] text-parchment/70 uppercase sm:text-sm">
-          Hear ye, hear ye
-        </p>
-        <h1 className="mt-3 font-display text-5xl leading-none font-black tracking-wide sm:text-7xl">
-          <span className="gold-text drop-shadow-[0_2px_0_rgba(0,0,0,0.6)]">The OpenBoard</span>
-        </h1>
-        <p className="mt-4 font-display text-xl tracking-[0.2em] text-parchment uppercase sm:text-2xl">
-          The Game of Kings
-        </p>
-
-        <div className="mx-auto my-8 flex max-w-md items-center gap-3 text-gold/70" aria-hidden="true">
-          <span className="h-px flex-1 bg-gold/40" />
-          <Castle className="h-4 w-4" />
-          <span className="h-px flex-1 bg-gold/40" />
-        </div>
-
-        <p className="mx-auto max-w-xl text-xl leading-relaxed text-parchment-light/85 italic">
-          Gather at the walnut table, sharpen your wits, and wage war across sixty-four squares. Here every pawn
-          dreams of a crown.
-        </p>
-
-        <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <Link
-            href="/play"
-            className="group inline-flex items-center gap-3 rounded-md border-2 border-gold bg-gradient-to-b from-walnut to-walnut-dark px-8 py-4 font-display text-lg font-bold tracking-wider text-gold-light shadow-[0_0_0_4px_rgba(201,162,39,0.15),0_12px_30px_rgba(0,0,0,0.6)] transition hover:-translate-y-0.5 hover:shadow-[0_0_0_6px_rgba(201,162,39,0.25),0_16px_36px_rgba(0,0,0,0.7)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
-          >
-            <Swords className="h-6 w-6 transition group-hover:rotate-12" aria-hidden="true" />
-            Challenge a Rival
-          </Link>
-          <Link
-            href="/play/local"
-            className="inline-flex items-center gap-3 rounded-md border-2 border-gold/50 px-6 py-3.5 font-display text-base font-bold tracking-wider text-parchment transition hover:border-gold hover:text-gold-light focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
-          >
-            <Users className="h-5 w-5" aria-hidden="true" />
-            Play Local Hotseat
-          </Link>
-        </div>
+        <ImmortalGame />
       </section>
 
-      {/* Features */}
-      <section className="mt-20 grid w-full max-w-4xl gap-4 sm:grid-cols-3" aria-label="Features">
-        {FEATURES.map(({ icon: Icon, title, text, href }) => (
+      <section className="grid border-t border-rule sm:grid-cols-3" aria-label="The club">
+        {PILLARS.map((p) => (
           <Link
-            key={title}
-            href={href}
-            className="rounded-md border border-gold/25 bg-gradient-to-b from-white/[0.04] to-transparent p-5 text-center transition hover:-translate-y-0.5 hover:border-gold/60"
+            key={p.title}
+            href={p.href}
+            className="group border-b border-rule py-9 sm:border-b-0 sm:border-l sm:px-8 sm:first:border-l-0 sm:first:pl-0"
           >
-            <Icon className="mx-auto h-7 w-7 text-gold" strokeWidth={1.5} aria-hidden="true" />
-            <h2 className="mt-3 font-display text-base font-bold text-parchment-light">{title}</h2>
-            <p className="mt-1 text-parchment/75">{text}</p>
+            <h2 className="font-serif text-[1.75rem] font-medium leading-tight text-bone">{p.title}</h2>
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-ash">{p.text}</p>
+            <span className="mt-5 inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-brass transition-colors group-hover:text-brass-light">
+              {p.cta}
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" strokeWidth={1.8} />
+            </span>
           </Link>
         ))}
       </section>
