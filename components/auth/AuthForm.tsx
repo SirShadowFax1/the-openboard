@@ -54,7 +54,7 @@ export default function AuthForm({
       <div className="text-center" role="status">
         <BrandMark className="mx-auto h-10 w-10 text-fg" />
         <h1 className="mt-7 text-4xl font-semibold tracking-[-0.04em] text-fg">
-          Check your inbox
+          Check your email
         </h1>
         <p className="mt-4 text-[0.9375rem] leading-relaxed text-fg-2">{signUpState.message}</p>
         <button type="button" onClick={() => setMode("signin")} className={`${button({ variant: "secondary" })} mt-8`}>
@@ -67,10 +67,10 @@ export default function AuthForm({
   return (
     <div>
       <h1 className="text-[2.75rem] font-semibold leading-none tracking-[-0.045em] text-fg">
-        {mode === "signin" ? "Welcome back" : "Join the club"}
+        {mode === "signin" ? "Sign in" : "Create account"}
       </h1>
       <p className="mt-3 text-[0.9375rem] text-fg-2">
-        {mode === "signin" ? "Sign in to take your seat at the board." : "Every member begins as a Squire, rated 800."}
+        {mode === "signin" ? "Welcome back." : "You start at 800 Elo, as a Squire."}
       </p>
 
       <div className="relative mt-8 grid grid-cols-2 rounded-xl border border-line bg-night p-1" role="tablist" aria-label="Sign in or register">
@@ -126,7 +126,7 @@ export default function AuthForm({
             maxLength={20}
             pattern="[A-Za-z0-9_]{3,20}"
             defaultValue={signUpState.fields?.username}
-            hint="3–20 letters, numbers or underscores. Shown on the court rolls."
+            hint="3–20 letters, numbers or underscores. Shown on the leaderboard."
           />
           <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={signUpState.fields?.email} />
           <Field

@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Footer from "@/components/Footer";
 import ProfileView, { type RecentGame } from "@/components/profile/ProfileView";
-import { proclaim } from "@/lib/chess";
+import { describeEnding } from "@/lib/chess";
 import { getSession } from "@/lib/profile";
 import { timeControlLabel, UUID_PATTERN, type Termination } from "@/lib/online";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Your Standing · The OpenBoard",
+  title: "Profile · The OpenBoard",
 };
 
 type FinishedRow = {
@@ -45,7 +45,7 @@ async function loadRecent(userId: string): Promise<RecentGame[]> {
       outcome,
       opponent: (asWhite ? g.black?.username : g.white?.username) ?? "Unknown",
       delta: asWhite ? g.white_elo_delta : g.black_elo_delta,
-      termination: proclaim(g.termination, null).label,
+      termination: describeEnding(g.termination, null).label,
       timeControl: timeControlLabel(g.time_control),
     };
   });
@@ -59,12 +59,12 @@ export default async function ProfilePage() {
   if (!profile) {
     return (
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-16">
-        <p className="label text-signal">Your standing</p>
-        <h1 className="mt-4 text-5xl font-semibold tracking-[-0.04em] text-fg">No profile on record</h1>
+        <p className="label text-signal">Profile</p>
+        <h1 className="mt-4 text-5xl font-semibold tracking-[-0.04em] text-fg">Profile not found</h1>
         <p className="mt-4 text-fg-2">
-          You are signed in, but this account has no player profile. Run{" "}
+          This account has no player profile. Run{" "}
           <code className="rounded-md bg-raised px-1.5 py-0.5 font-mono text-sm text-fg">supabase/schema.sql</code> in the
-          Supabase SQL editor, then register a new account.
+          Supabase SQL editor, then create a new account.
         </p>
       </main>
     );

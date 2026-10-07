@@ -35,7 +35,7 @@ export default function FriendsPanel() {
 
       {!me ? (
         <p className="px-5 py-6 text-sm leading-relaxed text-fg-3">
-          Members can add friends, see who&rsquo;s online and send live challenges.
+          Sign in to see which friends are online and challenge them.
         </p>
       ) : !friendsLoaded ? (
         <ul className="space-y-1 p-2" aria-hidden="true">
@@ -50,8 +50,10 @@ export default function FriendsPanel() {
         <div className="px-5 py-6">
           <p className="text-sm leading-relaxed text-fg-3">
             {friends.friends.length === 0
-              ? "No friends yet. Find the players you like to face and add them."
-              : `None of your ${offline === 1 ? "friend is" : `${offline} friends are`} online right now.`}
+              ? "You haven’t added any friends yet."
+              : offline === 1
+                ? "Your friend is offline."
+                : `All ${offline} of your friends are offline.`}
           </p>
           <Link href="/friends" className={cx(button({ variant: "secondary", size: "sm" }), "mt-4")}>
             <UserPlus className="h-3.5 w-3.5" strokeWidth={2} /> Find players

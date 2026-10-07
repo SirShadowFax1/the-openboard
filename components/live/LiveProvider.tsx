@@ -26,6 +26,7 @@ import {
 import type { GameRow, PlayerInfo } from "@/lib/online";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { openAuthorizedChannel } from "@/lib/supabase/realtime";
 import LiveToasts from "./LiveToasts";
 
 /** A short message in the corner: a declined challenge, a new friend request. */
@@ -76,6 +77,9 @@ export function useLive(): LiveContextValue {
 
 const HEARTBEAT_MS = 8_000;
 const OUTGOING_POLL_MS = 4_000;
+/** Safety-net refresh of open challenges: rare while Realtime is healthy, brisk when it is not. */
+const INVITE_POLL_HEALTHY_MS = 20_000;
+const INVITE_POLL_DEGRADED_MS = 4_000;
 const FRIENDS_REFRESH_MS = 60_000;
 const NOTICE_MS = 6_500;
 
@@ -110,6 +114,9 @@ export default function LiveProvider({ me, children }: { me: PlayerInfo | null; 
   const sentHere = useRef(new Set<string>());
   /** Last status seen per challenge, so each change is announced once. */
   const lastStatus = useRef(new Map<string, ChallengeRow["status"]>());
+  /** Whether the Realtime channel for my rows is joined; polling speeds up when it is not. */
+  const liveHealthy = useRef(false);
+  const lastInviteRefresh = useRef(0);
   /** Bumped whenever a search is abandoned, so late replies to it are ignored. */
   const searchGeneration = useRef(0);
   /** The session token, kept for the leave-the-queue request sent as the tab closes. */
@@ -163,28 +170,6 @@ export default function LiveProvider({ me, children }: { me: PlayerInfo | null; 
     };
   }, []);
 
-  // ---- Loaders ----------------------------------------------------------------------------
-  const refreshChallenges = useCallback(async () => {
-    if (!meId) return;
-    const { data } = await createClient()
-      .from("challenges")
-      .select(CHALLENGE_COLUMNS)
-      .eq("status", "pending")
-      .gt("expires_at", new Date(Date.now() - 5_000).toISOString())
-      .order("created_at", { ascending: false })
-      .limit(20);
-    if (data) setChallenges(data as unknown as Challenge[]);
-  }, [meId]);
-
-  const refreshFriends = useCallback(async (): Promise<Friendship[] | null> => {
-    if (!meId) return null;
-    const { data } = await createClient().from("friendships").select(FRIENDSHIP_COLUMNS);
-    if (!data) return null;
-    const rows = data as unknown as Friendship[];
-    setFriendRows(rows);
-    return rows;
-  }, [meId]);
-
   /** React to a challenge row changing, from Realtime or from polling. */
   const onChallengeRow = useCallback(
     (row: ChallengeRow) => {
@@ -200,7 +185,7 @@ export default function LiveProvider({ me, children }: { me: PlayerInfo | null; 
         if (row.challenger === meId && sentHere.current.has(row.id)) enterGame(row.game_id, row.time_control);
         else if (row.challenger === meId) {
           setCurrentGameId(row.game_id);
-          notify({ text: "Your challenge was accepted.", href: `/play/${row.game_id}`, cta: "Go to board" });
+          notify({ text: "Challenge accepted.", href: `/play/${row.game_id}`, cta: "Open game" });
         }
       } else if (row.status === "declined" && row.challenger === meId) {
         const name = known?.challenged_profile.username ?? "Your opponent";
@@ -209,6 +194,33 @@ export default function LiveProvider({ me, children }: { me: PlayerInfo | null; 
     },
     [meId, enterGame, notify],
   );
+
+  // ---- Loaders ----------------------------------------------------------------------------
+  const refreshChallenges = useCallback(async () => {
+    if (!meId) return;
+    lastInviteRefresh.current = Date.now();
+    const { data } = await createClient()
+      .from("challenges")
+      .select(CHALLENGE_COLUMNS)
+      .eq("status", "pending")
+      .gt("expires_at", new Date(Date.now() - 5_000).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (!data) return;
+    const rows = data as unknown as Challenge[];
+    // Polling and Realtime share one path, so an invite found either way rings once.
+    for (const row of rows) onChallengeRow(row);
+    setChallenges(rows);
+  }, [meId, onChallengeRow]);
+
+  const refreshFriends = useCallback(async (): Promise<Friendship[] | null> => {
+    if (!meId) return null;
+    const { data } = await createClient().from("friendships").select(FRIENDSHIP_COLUMNS);
+    if (!data) return null;
+    const rows = data as unknown as Friendship[];
+    setFriendRows(rows);
+    return rows;
+  }, [meId]);
 
   // ---- Initial state when signed in ---------------------------------------------------------
   useEffect(() => {
@@ -260,55 +272,77 @@ export default function LiveProvider({ me, children }: { me: PlayerInfo | null; 
   useEffect(() => {
     if (!meId) return;
     const supabase = createClient();
-    const channel = supabase
-      .channel(`live:${meId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "match_queue", filter: `user_id=eq.${meId}` }, (payload) => {
-        const row = payload.new as { game_id?: string | null; time_control?: number } | null;
-        if (!row?.game_id) return;
-        const q = queueRef.current;
-        if (q.phase === "searching" || q.phase === "joining") {
-          void supabase.rpc("queue_heartbeat"); // clears the row
-          enterGame(row.game_id, row.time_control);
-        } else {
-          setCurrentGameId(row.game_id);
-        }
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "challenges", filter: `challenged=eq.${meId}` }, (payload) => {
-        if (payload.new && "id" in payload.new) onChallengeRow(payload.new as ChallengeRow);
-        void refreshChallenges();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "challenges", filter: `challenger=eq.${meId}` }, (payload) => {
-        if (payload.new && "id" in payload.new) onChallengeRow(payload.new as ChallengeRow);
-        void refreshChallenges();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "friendships", filter: `addressee=eq.${meId}` }, async (payload) => {
-        const row = payload.new as Partial<Friendship> | null;
-        const rows = await refreshFriends();
-        if (payload.eventType === "INSERT" && row?.status === "pending") {
-          const from = rows?.find((r) => r.requester === row.requester)?.requester_profile.username;
-          playSound("notify");
-          notify({ text: `${from ?? "A player"} wants to be friends.`, href: "/friends", cta: "Review" });
-        }
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "friendships", filter: `requester=eq.${meId}` }, async (payload) => {
-        const row = payload.new as Partial<Friendship> | null;
-        const rows = await refreshFriends();
-        if (payload.eventType === "UPDATE" && row?.status === "accepted") {
-          const who = rows?.find((r) => r.addressee === row.addressee)?.addressee_profile.username;
-          notify({ text: `${who ?? "A player"} accepted your friend request.`, href: "/friends", cta: "Friends" });
-        }
-      })
-      .subscribe((status) => {
-        // Load (or catch up) once the subscription is live; load anyway if Realtime is unreachable.
-        if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+    return openAuthorizedChannel(supabase, () =>
+      supabase
+        .channel(`live:${meId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "match_queue", filter: `user_id=eq.${meId}` }, (payload) => {
+          const row = payload.new as { game_id?: string | null; time_control?: number } | null;
+          if (!row?.game_id) return;
+          const q = queueRef.current;
+          if (q.phase === "searching" || q.phase === "joining") {
+            void supabase.rpc("queue_heartbeat"); // clears the row
+            enterGame(row.game_id, row.time_control);
+          } else {
+            setCurrentGameId(row.game_id);
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "challenges", filter: `challenged=eq.${meId}` }, (payload) => {
+          if (payload.new && "id" in payload.new) onChallengeRow(payload.new as ChallengeRow);
           void refreshChallenges();
-          void refreshFriends();
-        }
-      });
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "challenges", filter: `challenger=eq.${meId}` }, (payload) => {
+          if (payload.new && "id" in payload.new) onChallengeRow(payload.new as ChallengeRow);
+          void refreshChallenges();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "friendships", filter: `addressee=eq.${meId}` }, async (payload) => {
+          const row = payload.new as Partial<Friendship> | null;
+          const rows = await refreshFriends();
+          if (payload.eventType === "INSERT" && row?.status === "pending") {
+            const from = rows?.find((r) => r.requester === row.requester)?.requester_profile.username;
+            playSound("notify");
+            notify({ text: `${from ?? "A player"} sent you a friend request.`, href: "/friends", cta: "View" });
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "friendships", filter: `requester=eq.${meId}` }, async (payload) => {
+          const row = payload.new as Partial<Friendship> | null;
+          const rows = await refreshFriends();
+          if (payload.eventType === "UPDATE" && row?.status === "accepted") {
+            const who = rows?.find((r) => r.addressee === row.addressee)?.addressee_profile.username;
+            notify({ text: `${who ?? "A player"} accepted your friend request.`, href: "/friends", cta: "View" });
+          }
+        })
+        .subscribe((status, error) => {
+          liveHealthy.current = status === "SUBSCRIBED";
+          if (error) console.warn(`Realtime (live:${meId}) ${status}`, error);
+          // Load (or catch up) once the subscription is live; load anyway if Realtime is unreachable.
+          if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            void refreshChallenges();
+            void refreshFriends();
+          }
+        }),
+    );
   }, [meId, enterGame, onChallengeRow, refreshChallenges, refreshFriends, notify]);
+
+  // Open challenges: refresh when the tab comes back, and now and then as a safety net.
+  useEffect(() => {
+    if (!meId) return;
+    const visible = () => document.visibilityState === "visible";
+    const tick = () => {
+      const every = liveHealthy.current ? INVITE_POLL_HEALTHY_MS : INVITE_POLL_DEGRADED_MS;
+      if (visible() && Date.now() - lastInviteRefresh.current >= every) void refreshChallenges();
+    };
+    const onReturn = () => {
+      if (visible()) void refreshChallenges();
+    };
+    const id = setInterval(tick, 2_000);
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, [meId, refreshChallenges]);
 
   // My game in progress: clear it when the game ends, wherever I am on the site.
   useEffect(() => {
@@ -383,19 +417,24 @@ export default function LiveProvider({ me, children }: { me: PlayerInfo | null; 
   useEffect(() => {
     if (!meId) return;
     const supabase = createClient();
-    const channel = supabase.channel(PRESENCE_TOPIC, { config: { private: true, presence: { key: meId } } });
-    const slot = { channel, ready: false };
-    presence.current = slot;
-    channel
-      .on("presence", { event: "sync" }, () => setOnline(mergePresence(channel.presenceState<PresencePayload>())))
-      .subscribe((status) => {
-        if (status !== "SUBSCRIBED") return;
-        slot.ready = true;
-        if (payloadRef.current) void channel.track(payloadRef.current);
-      });
+    let slot: { channel: RealtimeChannel; ready: boolean } | null = null;
+    const close = openAuthorizedChannel(supabase, () => {
+      const channel = supabase.channel(PRESENCE_TOPIC, { config: { private: true, presence: { key: meId } } });
+      const opened = { channel, ready: false };
+      slot = opened;
+      presence.current = opened;
+      return channel
+        .on("presence", { event: "sync" }, () => setOnline(mergePresence(channel.presenceState<PresencePayload>())))
+        .subscribe((status, error) => {
+          if (error) console.warn(`Realtime (${PRESENCE_TOPIC}) ${status}`, error);
+          if (status !== "SUBSCRIBED") return;
+          opened.ready = true;
+          if (payloadRef.current) void channel.track(payloadRef.current);
+        });
+    });
     return () => {
-      if (presence.current === slot) presence.current = null;
-      void supabase.removeChannel(channel);
+      if (slot && presence.current === slot) presence.current = null;
+      close();
     };
   }, [meId]);
 

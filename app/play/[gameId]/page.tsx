@@ -6,8 +6,8 @@ import { GAME_COLUMNS, UUID_PATTERN, type GameRow, type PlayerInfo } from "@/lib
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Rated Game · The OpenBoard",
-  description: "A rated game at The OpenBoard, live. Watch from the gallery.",
+  title: "Live game · The OpenBoard",
+  description: "A rated game on The OpenBoard, live.",
 };
 
 export default async function OnlineGamePage({ params }: PageProps<"/play/[gameId]">) {

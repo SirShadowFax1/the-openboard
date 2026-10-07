@@ -75,10 +75,10 @@ export default function ChallengeDialog({ target, onClose }: { target: PlayerInf
 
       <div className="mt-7 space-y-5">
         <div>
-          <p className="label mb-2.5 text-fg-3">Clock</p>
+          <p className="label mb-2.5 text-fg-3">Time control</p>
           <SegmentedControl
             name="seconds"
-            label="Clock"
+            label="Time control"
             options={CLOCKS}
             defaultValue={String(DEFAULT_TIME_CONTROL)}
             onChange={(v) => setSeconds(Number(v))}
@@ -104,7 +104,7 @@ export default function ChallengeDialog({ target, onClose }: { target: PlayerInf
           Cancel
         </button>
       </div>
-      <p className="mt-4 text-center text-xs text-fg-3">Rated. They have a minute to answer.</p>
+      <p className="mt-4 text-center text-xs text-fg-3">Rated · expires after 60 seconds</p>
     </Dialog>
   );
 }

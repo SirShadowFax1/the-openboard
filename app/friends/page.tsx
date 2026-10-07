@@ -10,7 +10,7 @@ import { button } from "@/lib/ui";
 
 export const metadata: Metadata = {
   title: "Friends · The OpenBoard",
-  description: "Find players, add friends, see who is online and send live challenges.",
+  description: "Add players by username, see who is online and send live challenges.",
 };
 
 /** A few strong players to start with, before anything is typed into the search. */
@@ -38,11 +38,10 @@ export default async function FriendsPage() {
           <header className="max-w-2xl animate-rise">
             <p className="label text-signal">Friends</p>
             <h1 className="mt-4 text-[clamp(2.5rem,5.5vw,4.25rem)] font-semibold leading-[0.98] tracking-[-0.045em] text-balance text-fg">
-              Your rivals, close at hand
+              Challenge people you know
             </h1>
             <p className="mt-4 max-w-lg text-[1.0625rem] leading-relaxed text-fg-2">
-              Add the players you like to face. You&rsquo;ll see when they&rsquo;re online, and a challenge reaches them
-              wherever they are on the site.
+              Add players by username. See who&rsquo;s online, and send a challenge that reaches them on any page.
             </p>
           </header>
 
@@ -51,16 +50,16 @@ export default async function FriendsPage() {
               <FriendsBoard suggested={suggested} />
             ) : (
               <div className="max-w-xl rounded-[22px] border border-line bg-panel p-6 sm:p-7">
-                <h2 className="text-xl font-semibold tracking-[-0.03em] text-fg">Members only</h2>
+                <h2 className="text-xl font-semibold tracking-[-0.03em] text-fg">Sign in to add friends</h2>
                 <p className="mt-2 text-sm leading-relaxed text-fg-2">
-                  Sign in to find players, keep a list of friends and send them live challenges.
+                  Friends, presence and live challenges are available to signed-in players.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-2.5">
                   <Link href="/login?next=/friends" className={button()}>
                     Sign in <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
                   </Link>
                   <Link href="/login?mode=register&next=/friends" className={button({ variant: "secondary" })}>
-                    Join the club
+                    Create account
                   </Link>
                 </div>
               </div>

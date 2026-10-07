@@ -36,7 +36,7 @@ export default async function NavBar() {
               <Link
                 href="/profile"
                 className="flex items-center gap-2.5 rounded-full border border-line bg-white/[0.03] py-1 pl-1 pr-1 transition-colors hover:border-line-strong hover:bg-white/[0.06] lg:pr-3.5"
-                title="Your standing"
+                title="Your profile"
               >
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-paper text-ink">
                   {title ? (
@@ -70,7 +70,7 @@ export default async function NavBar() {
               </Link>
               <span className="hidden sm:block">
                 <Link href="/login?mode=register" className={button({ variant: "paper", size: "sm" })}>
-                  Join the club
+                  Create account
                 </Link>
               </span>
             </>

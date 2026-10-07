@@ -10,17 +10,17 @@ const COLUMNS: Array<[string, Array<[string, string]>]> = [
     ],
   ],
   [
-    "Club",
+    "Compete",
     [
-      ["The Royal Court", "/leaderboard"],
-      ["Your standing", "/profile"],
+      ["Leaderboard", "/leaderboard"],
+      ["Your profile", "/profile"],
     ],
   ],
   [
-    "Members",
+    "Account",
     [
       ["Sign in", "/login"],
-      ["Join the club", "/login?mode=register"],
+      ["Create account", "/login?mode=register"],
     ],
   ],
 ];
@@ -39,7 +39,7 @@ export default function Footer() {
               <span className="text-[1.0625rem] font-semibold tracking-[-0.03em]">The OpenBoard</span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-ink-2">
-              A chess club for rated games, live clocks, and a court of titles earned at the board.
+              Rated online chess with server-side clocks, instant Elo and eight titles to earn.
             </p>
           </div>
           {COLUMNS.map(([heading, links]) => (

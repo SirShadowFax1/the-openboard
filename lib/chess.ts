@@ -49,28 +49,31 @@ export type Ending =
   | "insufficient"
   | "fifty";
 
-/** The herald's proclamation: a short label, a headline and a subline. */
-export function proclaim(ending: Ending, winner: Color | null): { label: string; title: string; subtitle: string } {
-  const claims = winner ? `${COLOR_NAME[winner]} takes the realm` : "";
+/**
+ * How a finished game reads: a short label for lists ("Checkmate"), the result ("White wins",
+ * "Draw") and how it was reached ("by checkmate").
+ */
+export function describeEnding(ending: Ending, winner: Color | null): { label: string; title: string; subtitle: string } {
+  const title = winner ? `${COLOR_NAME[winner]} wins` : "Draw";
   switch (ending) {
     case "checkmate":
-      return { label: "Checkmate", title: "The crown falls", subtitle: claims };
+      return { label: "Checkmate", title, subtitle: "by checkmate" };
     case "resignation":
-      return { label: "Resignation", title: "The sword is laid down", subtitle: claims };
+      return { label: "Resignation", title, subtitle: "by resignation" };
     case "timeout":
       return winner
-        ? { label: "Time forfeit", title: "The sands run out", subtitle: claims }
-        : { label: "Time forfeit · drawn", title: "The sands run out", subtitle: "Neither side can mate" };
+        ? { label: "Timeout", title, subtitle: "on time" }
+        : { label: "Timeout", title, subtitle: "timeout vs insufficient material" };
     case "agreement":
-      return { label: "Draw agreed", title: "A peace is sworn", subtitle: "Drawn by agreement" };
+      return { label: "Draw agreed", title, subtitle: "by agreement" };
     case "stalemate":
-      return { label: "Stalemate", title: "A hollow throne", subtitle: "Neither house may rule" };
+      return { label: "Stalemate", title, subtitle: "by stalemate" };
     case "threefold":
-      return { label: "Repetition", title: "The wheel turns thrice", subtitle: "Drawn by repetition" };
+      return { label: "Repetition", title, subtitle: "by threefold repetition" };
     case "insufficient":
-      return { label: "Insufficient material", title: "Swords too few", subtitle: "Neither side can mate" };
+      return { label: "Insufficient material", title, subtitle: "by insufficient material" };
     case "fifty":
-      return { label: "Fifty-move rule", title: "The long truce", subtitle: "Drawn by the fifty-move rule" };
+      return { label: "Fifty-move rule", title, subtitle: "by the fifty-move rule" };
   }
 }
 

@@ -29,6 +29,7 @@ import {
   type Side,
 } from "@/lib/online";
 import { createClient } from "@/lib/supabase/client";
+import { openAuthorizedChannel } from "@/lib/supabase/realtime";
 import { getCourtTitle } from "@/lib/titles";
 import { button, cx } from "@/lib/ui";
 import { useGameShortcuts, useHistoryView } from "@/lib/use-game-view";
@@ -221,22 +222,26 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
         if (status === "SUBSCRIBED") void resync();
       });
 
-    const moveChannel = supabase
-      .channel(`game:${gameId}`, { config: { private: true, broadcast: { self: false } } })
-      .on("broadcast", { event: "move" }, ({ payload }) => {
-        if (isPendingMove(payload)) dispatch({ type: "pending", move: payload });
-      })
-      .on("broadcast", { event: "resync" }, () => {
-        dispatch({ type: "clear-pending" });
-        void resync();
-      })
-      .subscribe();
-    channelRef.current = moveChannel;
+    // The move channel is private, so it must join with the player's token, not the anon key.
+    const closeMoves = openAuthorizedChannel(supabase, () => {
+      const moveChannel = supabase
+        .channel(`game:${gameId}`, { config: { private: true, broadcast: { self: false } } })
+        .on("broadcast", { event: "move" }, ({ payload }) => {
+          if (isPendingMove(payload)) dispatch({ type: "pending", move: payload });
+        })
+        .on("broadcast", { event: "resync" }, () => {
+          dispatch({ type: "clear-pending" });
+          void resync();
+        })
+        .subscribe();
+      channelRef.current = moveChannel;
+      return moveChannel;
+    });
 
     return () => {
       channelRef.current = null;
       void supabase.removeChannel(dbChannel);
-      void supabase.removeChannel(moveChannel);
+      closeMoves();
     };
   }, [gameId, resync]);
 
@@ -393,7 +398,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
   const opponent = mySide ? seats[otherSide(mySide)] : null;
   let status: string;
   if (row.status === "waiting") status = "Not started";
-  else if (row.status === "aborted") status = "Called off · unrated";
+  else if (row.status === "aborted") status = "Aborted · unrated";
   else if (finished) {
     const { label } = describeResult(row);
     const winner = winnerColor(row);
@@ -418,7 +423,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
               ? "Your first move"
               : mySide
                 ? `Waiting for ${opponent?.username ?? "your opponent"} to move`
-                : "Waiting for the first moves"}
+                : "Waiting for the first move"}
           </span>
           <span className={cx("font-mono text-sm tabular-nums", mine && seconds <= 10 ? "text-signal" : "text-fg-2")}>
             0:{String(seconds).padStart(2, "0")}
@@ -431,14 +436,14 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
           />
         </span>
         <span className="mt-2 block text-xs text-fg-3">
-          {mine ? "Move in time, or the game is called off unrated." : "If no move comes in time, the game is called off."}
+          {mine ? "Move within 30 seconds or the game is aborted." : "The game is aborted if no move is made in time."}
         </span>
       </RailNotice>
     );
   } else if (row.status === "active" && opponentOffer) {
     noticeBlock = (
       <RailNotice>
-        <p className="font-medium text-fg">Your opponent offers a draw.</p>
+        <p className="font-medium text-fg">{opponent?.username ?? "Your opponent"} offers a draw</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -460,12 +465,12 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
       </RailNotice>
     );
   } else if (row.status === "active" && ownOffer) {
-    noticeBlock = <RailNotice>You offered a draw. Waiting for a reply.</RailNotice>;
+    noticeBlock = <RailNotice>Draw offer sent</RailNotice>;
   } else if (row.status === "active" && !mySide) {
     noticeBlock = (
       <RailNotice>
-        You are watching from the gallery.
-        {row.draw_offer && ` ${row.draw_offer === "white" ? "White" : "Black"} has offered a draw.`}
+        Spectating
+        {row.draw_offer && ` · ${row.draw_offer === "white" ? "White" : "Black"} has offered a draw`}
       </RailNotice>
     );
   }

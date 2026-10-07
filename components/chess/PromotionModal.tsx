@@ -54,7 +54,7 @@ export default function PromotionModal({ color, onSelect, onCancel }: PromotionM
         ))}
       </div>
       <button type="button" onClick={onCancel} className={`${button({ variant: "ghost", size: "sm" })} mt-5`}>
-        Take the move back
+        Cancel
       </button>
     </Dialog>
   );

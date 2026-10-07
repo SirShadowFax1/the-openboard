@@ -8,6 +8,7 @@ import {
   describeResult,
   otherSide,
   payoutFor,
+  timeControlLabel,
   winnerColor,
   type GameRow,
   type Payout,
@@ -52,7 +53,7 @@ function ResultActions({ row, players, mySide, onClose }: OnlineResultModalProps
         <PostGameActions row={row} mySide={mySide} opponent={mySide ? players[otherSide(mySide)] : null} />
       </div>
       <button type="button" onClick={onClose} className={cx(button({ variant: "ghost", size: "sm" }), "mt-3")}>
-        Review the board
+        View the board
       </button>
     </>
   );
@@ -65,17 +66,17 @@ export default function OnlineResultModal(props: OnlineResultModalProps) {
     return (
       <Dialog labelledBy="result-title" onClose={onClose} className="text-center">
         <ScalesMark className="mx-auto h-11 w-11 text-fg-3" />
-        <p className="label mt-5 text-fg-3">Aborted · unrated</p>
+        <p className="label mt-5 text-fg-3">Unrated · {timeControlLabel(row.time_control)}</p>
         <h2 id="result-title" className="mt-3 text-[2.25rem] font-semibold leading-[1.02] tracking-[-0.035em] text-fg">
-          Game called off
+          Game aborted
         </h2>
-        <p className="mt-3 text-sm text-fg-2">It ended before both sides had moved. No ratings change.</p>
+        <p className="mt-3 text-sm text-fg-2">Aborted before both players moved. Ratings are unchanged.</p>
         <ResultActions {...props} />
       </Dialog>
     );
   }
 
-  const { label, title, subtitle } = describeResult(row);
+  const { title: result, subtitle } = describeResult(row);
   const winner = winnerColor(row);
   const Emblem = winner ? CrownMark : ScalesMark;
   const white = payoutFor(row, "white");
@@ -86,13 +87,14 @@ export default function OnlineResultModal(props: OnlineResultModalProps) {
       ["black", black],
     ] as const
   ).filter(([, p]) => p?.titleChange);
-  const verdict =
-    mySide === null ? null : winner === null ? "Draw" : (winner === "w") === (mySide === "white") ? "Victory" : "Defeat";
+  // Players read the result from their own side; spectators by colour.
+  const title =
+    mySide === null ? result : winner === null ? "Draw" : (winner === "w") === (mySide === "white") ? "You won" : "You lost";
 
   return (
     <Dialog labelledBy="result-title" onClose={onClose} className="max-w-[30rem] text-center" beam>
       <Emblem className="mx-auto h-11 w-11 text-signal" />
-      <p className="label mt-5 text-fg-3">{verdict ? `${verdict} · ${label}` : label}</p>
+      <p className="label mt-5 text-fg-3">Rated · {timeControlLabel(row.time_control)}</p>
       <h2 id="result-title" className="mt-3 text-[2.25rem] font-semibold leading-[1.02] tracking-[-0.035em] text-balance text-fg">
         {title}
       </h2>
@@ -116,7 +118,7 @@ export default function OnlineResultModal(props: OnlineResultModalProps) {
                   className={cx("h-4 w-4", change.promoted ? "text-win" : "text-fg-3")}
                 />
                 <span className={change.promoted ? "text-fg" : "text-fg-2"}>
-                  {change.promoted ? `${name} is raised to ${change.to}` : `${name} falls to ${change.to}`}
+                  {change.promoted ? `${name} promoted to ${change.to}` : `${name} drops to ${change.to}`}
                 </span>
               </li>
             );

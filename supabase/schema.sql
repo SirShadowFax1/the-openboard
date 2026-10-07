@@ -1013,14 +1013,14 @@ declare
 begin
   select * into g from public.games where id = game_id for update;
   if not found then
-    raise exception 'No such battle.' using errcode = 'PT404';
+    raise exception 'Game not found.' using errcode = 'PT404';
   end if;
   if g.status <> 'active' then
-    raise exception 'This battle is not in progress.' using errcode = 'PT409';
+    raise exception 'This game is not in progress.' using errcode = 'PT409';
   end if;
 
   if uid is null or (uid is distinct from g.white_id and uid is distinct from g.black_id) then
-    raise exception 'Only the players may move.' using errcode = 'PT403';
+    raise exception 'Only the players can move.' using errcode = 'PT403';
   end if;
   -- Checked before the turn, so a player who moves before the opponent's move is
   -- saved gets this retryable error rather than "not your turn".
@@ -1092,13 +1092,13 @@ declare
 begin
   select * into g from public.games where id = game_id for update;
   if not found then
-    raise exception 'No such battle.' using errcode = 'PT404';
+    raise exception 'Game not found.' using errcode = 'PT404';
   end if;
   if g.status <> 'active' then
-    raise exception 'This battle is not in progress.' using errcode = 'PT409';
+    raise exception 'This game is not in progress.' using errcode = 'PT409';
   end if;
   if uid is null or (uid is distinct from g.white_id and uid is distinct from g.black_id) then
-    raise exception 'Only the players may resign.' using errcode = 'PT403';
+    raise exception 'Only the players can resign.' using errcode = 'PT403';
   end if;
   g := chess.flag_if_expired(g);
   if g.status <> 'active' then
@@ -1122,14 +1122,14 @@ declare
 begin
   select * into g from public.games where id = game_id for update;
   if not found then
-    raise exception 'No such battle.' using errcode = 'PT404';
+    raise exception 'Game not found.' using errcode = 'PT404';
   end if;
   if g.status <> 'active' then
-    raise exception 'This battle is not in progress.' using errcode = 'PT409';
+    raise exception 'This game is not in progress.' using errcode = 'PT409';
   end if;
   me := case when uid = g.white_id then 'white' when uid = g.black_id then 'black' end;
   if me is null then
-    raise exception 'Only the players may offer a truce.' using errcode = 'PT403';
+    raise exception 'Only the players can offer a draw.' using errcode = 'PT403';
   end if;
   g := chess.flag_if_expired(g);
   if g.status <> 'active' then
@@ -1156,17 +1156,17 @@ declare
 begin
   select * into g from public.games where id = game_id for update;
   if not found then
-    raise exception 'No such battle.' using errcode = 'PT404';
+    raise exception 'Game not found.' using errcode = 'PT404';
   end if;
   if g.status <> 'active' then
-    raise exception 'This battle is not in progress.' using errcode = 'PT409';
+    raise exception 'This game is not in progress.' using errcode = 'PT409';
   end if;
   me := case when uid = g.white_id then 'white' when uid = g.black_id then 'black' end;
   if me is null then
-    raise exception 'Only the players may answer a truce.' using errcode = 'PT403';
+    raise exception 'Only the players can answer a draw offer.' using errcode = 'PT403';
   end if;
   if g.draw_offer is null or g.draw_offer = me then
-    raise exception 'There is no truce to answer.' using errcode = 'PT409';
+    raise exception 'There is no draw offer to answer.' using errcode = 'PT409';
   end if;
   g := chess.flag_if_expired(g);
   if g.status <> 'active' then
@@ -1193,7 +1193,7 @@ declare
 begin
   select * into g from public.games where id = game_id for update;
   if not found then
-    raise exception 'No such battle.' using errcode = 'PT404';
+    raise exception 'Game not found.' using errcode = 'PT404';
   end if;
   return chess.flag_if_expired(chess.abort_if_unstarted(g));
 end;
@@ -1213,10 +1213,10 @@ declare
 begin
   select * into g from public.games where id = game_id for update;
   if not found then
-    raise exception 'No such battle.' using errcode = 'PT404';
+    raise exception 'Game not found.' using errcode = 'PT404';
   end if;
   if uid is null or (uid is distinct from g.white_id and uid is distinct from g.black_id) then
-    raise exception 'Only the players may call off this battle.' using errcode = 'PT403';
+    raise exception 'Only the players can abort this game.' using errcode = 'PT403';
   end if;
   if g.status = 'waiting' or (g.status = 'active' and coalesce(cardinality(g.moves_uci), 0) < 2) then
     update public.games set status = 'aborted', turn_started_at = null, draw_offer = null, ended_at = now()
@@ -1224,7 +1224,7 @@ begin
     returning * into g;
     return g;
   end if;
-  raise exception 'Too late to call it off: the battle is joined.' using errcode = 'PT409';
+  raise exception 'Too late to abort: both players have moved.' using errcode = 'PT409';
 end;
 $$;
 
@@ -1515,10 +1515,10 @@ begin
     raise exception 'Sign in to add friends.' using errcode = 'PT401';
   end if;
   if target is null or target = uid then
-    raise exception 'You cannot befriend yourself.' using errcode = 'PT422';
+    raise exception 'You can''t add yourself as a friend.' using errcode = 'PT422';
   end if;
   if not exists (select 1 from public.profiles where id = target) then
-    raise exception 'No such player.' using errcode = 'PT404';
+    raise exception 'Player not found.' using errcode = 'PT404';
   end if;
 
   select * into existing from public.friendships
@@ -1680,7 +1680,7 @@ begin
     raise exception 'Sign in to challenge players.' using errcode = 'PT401';
   end if;
   if target is null or target = uid then
-    raise exception 'You cannot challenge yourself.' using errcode = 'PT422';
+    raise exception 'You can''t challenge yourself.' using errcode = 'PT422';
   end if;
   if seconds is null or seconds not in (60, 180, 300, 600, 900) then
     raise exception 'Choose a time control.' using errcode = 'PT422';
@@ -1701,7 +1701,7 @@ begin
     )
   );
   if not allowed then
-    raise exception 'You can challenge friends, or rematch your last opponent.' using errcode = 'PT403';
+    raise exception 'You can only challenge friends or your last opponent.' using errcode = 'PT403';
   end if;
   if chess.current_game(uid) is not null then
     raise exception 'Finish your current game first.' using errcode = 'PT409';
@@ -1740,7 +1740,7 @@ declare
 begin
   select * into c from public.challenges where id = challenge_id for update;
   if not found or c.challenged is distinct from uid then
-    raise exception 'No such challenge.' using errcode = 'PT404';
+    raise exception 'Challenge not found.' using errcode = 'PT404';
   end if;
   if c.status <> 'pending' then
     raise exception 'That challenge is no longer open.' using errcode = 'PT409';

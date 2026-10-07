@@ -141,7 +141,7 @@ function FindPlayers({ suggested }: { suggested: PlayerInfo[] }) {
       </div>
       <p className="label px-5 pb-1 text-fg-3">{pattern ? (loading ? "Searching…" : `${list.length} found`) : "Suggested"}</p>
       {list.length === 0 && !loading ? (
-        <p className="px-5 pb-5 pt-2 text-sm text-fg-3">{pattern ? "No player by that name." : "The club is quiet."}</p>
+        <p className="px-5 pb-5 pt-2 text-sm text-fg-3">{pattern ? "No players found." : "No suggestions yet."}</p>
       ) : (
         <ul className={cx("p-2 pt-1 transition-opacity", loading && "opacity-50")}>
           {list.map((player) => (
@@ -173,7 +173,7 @@ function Requests() {
       <ul className="p-2">
         {friends.incoming.map((player) => (
           <li key={player.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5">
-            <Identity player={player} note="Wants to be friends" />
+            <Identity player={player} note="Friend request" />
             <div className="flex gap-1.5">
               <button
                 type="button"
@@ -197,7 +197,7 @@ function Requests() {
         ))}
         {friends.outgoing.map((player) => (
           <li key={player.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5">
-            <Identity player={player} note="Request sent" />
+            <Identity player={player} note="Pending" />
             <button
               type="button"
               disabled={busy === player.id}
@@ -228,7 +228,7 @@ function RemoveButton({ player }: { player: PlayerInfo }) {
       type="button"
       onClick={() => (armed ? void removeFriend(player.id) : setArmed(true))}
       aria-label={armed ? `Confirm removing ${player.username}` : `Remove ${player.username}`}
-      title={armed ? "Click again to remove" : "Remove friend"}
+      title={armed ? "Click again to confirm" : "Remove friend"}
       className={cx(
         "flex h-9 items-center justify-center gap-1.5 rounded-[10px] text-[0.8125rem] font-semibold transition-colors",
         armed ? "bg-signal/10 px-3 text-signal" : "w-9 text-fg-3 hover:bg-white/[0.06] hover:text-fg",
@@ -269,8 +269,8 @@ function FriendsList() {
           </span>
           <p className="mt-5 text-[0.9375rem] font-semibold text-fg">No friends yet</p>
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-fg-3">
-            Search for the players you know, or someone you&rsquo;ve just played. Once they accept, you can challenge them
-            any time you&rsquo;re both here.
+            Search by username to send a request. Once it&rsquo;s accepted, you can challenge each other whenever you&rsquo;re
+            both online.
           </p>
         </div>
       ) : (

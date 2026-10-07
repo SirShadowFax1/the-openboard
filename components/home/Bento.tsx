@@ -40,9 +40,9 @@ export default function Bento({ stats }: { stats: ClubStats }) {
     <section className="bg-paper text-ink">
       <div className="mx-auto w-full max-w-[84rem] px-5 py-24 lg:px-8 lg:py-32">
         <Reveal className="max-w-2xl">
-          <p className="label text-ink-2">The club, engineered</p>
+          <p className="label text-ink-2">Fair play</p>
           <h2 className="mt-4 text-[clamp(2.5rem,5vw,4.25rem)] font-semibold leading-[0.98] tracking-[-0.045em] text-balance">
-            Built for games that count
+            The server runs every game
           </h2>
         </Reveal>
 
@@ -51,9 +51,9 @@ export default function Bento({ stats }: { stats: ClubStats }) {
             <SpotlightCard spot={SPOT} className={CARD}>
               <div className="grid gap-8 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:items-end">
                 <div>
-                  <CardHead tag="01 · Live clocks" title="Time kept by the house" />
+                  <CardHead tag="01 · Clocks" title="Clocks run on the server" />
                   <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink-2">
-                    Time runs on the server. Your browser only shows it, so a slow connection never costs you a second.
+                    Your browser displays the clock. The server keeps it, and rules on every timeout.
                   </p>
                 </div>
                 <ClockDemo />
@@ -63,7 +63,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
 
           <Reveal className="lg:col-span-2" delay={80}>
             <SpotlightCard spot={SPOT} className={CARD}>
-              <CardHead tag="02 · Elo" title="Settled the moment it ends" />
+              <CardHead tag="02 · Elo" title="Rated the moment it ends" />
               <p className="mt-6 font-mono text-[3.25rem] font-semibold leading-none tracking-[-0.05em]">
                 <NumberTicker value={1042} from={800} duration={1800} />
               </p>
@@ -75,7 +75,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
 
           <Reveal className="lg:col-span-2">
             <SpotlightCard spot={SPOT} className={CARD}>
-              <CardHead tag="03 · Referee" title="Every move checked" />
+              <CardHead tag="03 · Moves" title="Every move validated" />
               <ul className="mt-6 space-y-1.5 font-mono text-[0.75rem]">
                 {REFEREE_LOG.map(([uci, verdict, ok], i) => (
                   <li key={i} className="flex items-center gap-3 rounded-lg bg-paper px-3 py-2">
@@ -90,7 +90,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
 
           <Reveal className="lg:col-span-4" delay={80}>
             <SpotlightCard spot={SPOT} className={CARD}>
-              <CardHead tag="04 · Court titles" title="Eight ranks to climb" />
+              <CardHead tag="04 · Titles" title="Eight titles, set by Elo" />
               <ul className="mt-7 grid grid-cols-4 gap-2 sm:grid-cols-8">
                 {COURT_TITLES.map((t) => (
                   <li
@@ -110,14 +110,14 @@ export default function Bento({ stats }: { stats: ClubStats }) {
             <SpotlightCard spot={SPOT} className={CARD}>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <CardHead tag="05 · Standings" title="The Royal Court" />
+                  <CardHead tag="05 · Leaderboard" title="Top players" />
                 </div>
-                <Link href="/leaderboard" className="rounded-full border border-paper-line p-2 transition-colors hover:bg-paper" aria-label="Open the leaderboard">
+                <Link href="/leaderboard" className="rounded-full border border-paper-line p-2 transition-colors hover:bg-paper" aria-label="View the leaderboard">
                   <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
                 </Link>
               </div>
               {stats.top.length === 0 ? (
-                <p className="mt-6 text-sm text-ink-2">The court has yet to convene. The first rated game takes the first seat.</p>
+                <p className="mt-6 text-sm text-ink-2">No rated games yet. The first result takes the top spot.</p>
               ) : (
                 <ol className="mt-6 space-y-2">
                   {stats.top.map((p, i) => (
@@ -142,7 +142,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
                     <NumberTicker value={stats.live} from={0} />
                   </p>
                   <p className="mt-2 flex items-center gap-2 text-sm text-ink-2">
-                    <LiveDot /> {stats.live === 1 ? "game" : "games"} in progress · {stats.members} members
+                    <LiveDot /> {stats.live === 1 ? "game" : "games"} in progress · {stats.members} {stats.members === 1 ? "player" : "players"}
                   </p>
                 </div>
                 <Link

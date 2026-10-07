@@ -2,7 +2,7 @@
 
 # The OpenBoard
 
-A medieval-themed chess club web application. Players have accounts, play games online, track an Elo rating, and earn medieval court titles based on that rating.
+A competitive online chess platform. Players have accounts, play rated games online, track an Elo rating, and earn titles (named after a medieval court) based on that rating.
 
 ## Tech Stack
 
@@ -39,6 +39,7 @@ A medieval-themed chess club web application. Players have accounts, play games 
 
 - **Env:** `.env.local` (gitignored) holds `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`; `.env.example` is the committed template.
 - **Database:** `supabase/schema.sql` is the source of truth for tables, RLS, triggers and SQL helpers. Apply it in the Supabase SQL editor (it is re-runnable). Keep `elo_new_rating()` / `court_title()` in sync with `lib/rating.ts` / `lib/titles.ts`.
+- **Realtime authorization:** a channel's join carries whatever token the Realtime client holds when `subscribe()` runs, and on a fresh page load that is still the anon key. Open every channel that depends on the player's identity (Postgres Changes on RLS-protected tables, private channels) with `openAuthorizedChannel()` from `lib/supabase/realtime.ts`, which awaits `supabase.realtime.setAuth()` first. Without it, RLS silently drops the rows (this once hid every incoming challenge).
 - **Clients:** `lib/supabase/client.ts` (Client Components), `lib/supabase/server.ts` (Server Components / Actions / Route Handlers, one per request), `lib/supabase/proxy.ts` used by root `proxy.ts` (Next 16's renamed middleware) to refresh the session cookie.
 - **Identity:** on the server use `getSession()` from `lib/profile.ts` (verifies the JWT via `auth.getClaims()`). Never trust `auth.getSession()` on the server.
 - **Profiles:** created by the `on_auth_user_created` trigger from signup metadata `username`. Clients may only update `username`; rating and record columns are writable only by trusted server-side code.
@@ -64,8 +65,8 @@ Schema sections 6 to 8. All writes go through `security definer` RPCs; the table
 - **Friends (`friendships`):** one row per pair, `pending` until the addressee accepts. `send_friend_request` (asking someone who already asked you accepts it), `respond_friend_request`, `remove_friend` (unfriend, withdraw or decline).
 - **Challenges (`challenges`):** live invites that expire after 60 s. `send_challenge(target, seconds, color, rematch_of)` works for accepted friends, or as a rematch of a finished game between the two; a mirror challenge already pending is accepted at once. `respond_challenge` starts the game (both players must be free); `cancel_challenge` withdraws.
 - **Presence:** private Realtime channel `club:presence` (members only, policies on `realtime.messages`), keyed by user id, payload `{ username, rating, status: online | searching | playing, game }`.
-- **Client:** `components/live/LiveProvider.tsx` wraps the app (keyed by player in `app/layout.tsx`) and owns presence, the queue (a search survives navigation; a keepalive `leave_queue` fires when the tab closes), challenges, friends and notices. Read it with `useLive()`. UI: `LiveToasts` (invites with a 60 s fuse, notices; held back during your own game), `LiveStatus` (nav pill, or a bar under the nav on phones), `ChallengeDialog`, `ChallengeButton`, `FriendToggle`; pages `/play` (`QuickPlay`, `FriendsPanel`, `LiveGames`) and `/friends` (`FriendsBoard`). Pure types and helpers are in `lib/live.ts`.
-- **Realtime caveat:** Postgres Changes filters do not deliver another player's DELETEs, so friend lists also refresh on focus and every minute, and outgoing challenges are polled while pending.
+- **Client:** `components/live/LiveProvider.tsx` wraps the app (keyed by player in `app/layout.tsx`) and owns presence, the queue (a search survives navigation; a keepalive `leave_queue` fires when the tab closes), challenges, friends and notices. Read it with `useLive()`. UI: `LiveToasts` (invites with a 60 s fuse, notices; held back only on the board of your own live game), `LiveStatus` (nav pill, or a bar under the nav on phones), `ChallengeDialog`, `ChallengeButton`, `FriendToggle`; pages `/play` (`QuickPlay`, `FriendsPanel`, `LiveGames`) and `/friends` (`FriendsBoard`). Pure types and helpers are in `lib/live.ts`.
+- **Realtime caveats:** Postgres Changes filters do not deliver another player's DELETEs, so friend lists also refresh on focus and every minute. Open challenges are re-fetched on focus and on a safety-net timer (every 20 s while the live channel is joined, every 4 s while it is not), and outgoing challenges are polled while pending. Polling and Realtime both feed `onChallengeRow`, so each invite rings once.
 - **Testing:** test SQL changes locally (PGlite with stubbed `auth`/`realtime` schemas) before asking for the schema to be re-run in Supabase.
 
 ## Rating Rules (Elo)
@@ -110,9 +111,9 @@ A design-engineered chess club. Two worlds, like a chessboard: **ink** (the app)
 - **Board:** `ChessBoardView` takes a `BoardTheme` from `lib/board-theme.ts` (Graphite default, Walnut, Tournament, Glacier; remembered per browser, `T` cycles). Rounded board, mono coordinates in the corner squares, amber last move, vermilion check.
 - **Game room:** `GameShell` (board + one rail; phones stack opponent, board, you, rail), `PlayerStrip` (crest tile, mono rating, clock plate with a time bar), `Scoresheet` (mono, click a move to view that position). `lib/use-game-view.ts` provides history browsing and shortcuts: ←/→/Home/End, F flip, M mute, T theme.
 - **Heraldry:** `components/Heraldry.tsx`. Each court title bears a heraldic ordinary (Peasant plain, Townsguard pale, Page bend, Squire chevron, Knight cross, Baron saltire; Duke fess with coronet; Grand Monarch quarterly with crown). `BrandMark` is the club's quarterly arms with vermilion quarters.
-- **Home:** `ScrollyHero` replays the Immortal Game as the page scrolls (four chapters: the club, quick play, friends, the court; section rail), then the openings marquee, the paper bento with live stats, a closing CTA and the paper `Footer`.
+- **Home:** `ScrollyHero` replays the Immortal Game as the page scrolls (four chapters: rated chess, quick play, friends, titles; section rail), then the openings marquee, the paper bento with live stats, a closing CTA and the paper `Footer`.
 - **Never:** gradient or glowing text, italic or serif display type, accent words, generic icon sets for heraldry, unverified quotes. Lucide icons are for UI controls only.
-- **Copy:** heraldic voice in proclamations ("The crown falls", "White takes the realm"); plain, courteous language for controls, labels and errors ("Offer draw", "That username is taken."). All UI copy is sentence case.
+- **Copy:** the voice of a modern competitive platform: specific, direct, minimal. Say what is true and concrete (time controls, Elo, what the server does) instead of slogans. Results read the way players expect ("You won", "White wins · by checkmate", "Draw · by repetition"). No idioms or tavern clichés ("pull up a chair", "take your seat"), no medieval role-play in copy (battle, realm, truce, court, summons), no claims the system can't back up. The medieval flavour lives only in the title names and the heraldic crests. All UI copy is sentence case. Database error messages are UI copy too (`supabase/schema.sql`); keep "The board has changed" verbatim, the client matches on it.
 
 ## Sound
 
@@ -122,7 +123,7 @@ A design-engineered chess club. Two worlds, like a chessboard: **ink** (the app)
 
 - Default to React Server Components; add `"use client"` only where interactivity is needed (board, realtime subscriptions, forms).
 - Use the `@/*` import alias for project-root imports.
-- Keep the medieval theme consistent in UI copy and styling, but keep code identifiers plain English (e.g. `rating`, `title`, not `honour`).
+- Keep code identifiers plain English (e.g. `rating`, `title`, not `honour`).
 
 ## Commands
 

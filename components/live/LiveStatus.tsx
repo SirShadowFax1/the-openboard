@@ -75,7 +75,7 @@ export default function LiveStatus({ variant = "pill" }: { variant?: "pill" | "b
       >
         <span className="flex items-center gap-2">
           <LiveDot tone="signal" />
-          Your game is on
+          Game in progress
         </span>
         <span className={cx("items-center gap-1 text-fg-2", bar ? "flex" : "hidden xl:flex")}>
           Return {bar && <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.2} />}

@@ -39,12 +39,14 @@ export default async function Home() {
       <section className="relative overflow-hidden">
         <div className="checker-field pointer-events-none absolute inset-0" aria-hidden="true" />
         <Reveal className="relative mx-auto flex w-full max-w-[84rem] flex-col items-center px-5 py-28 text-center lg:px-8 lg:py-36">
-          <p className="label text-fg-3">1. e4 · your move</p>
+          <p className="label text-fg-3">{session ? "Quick play · friends" : "New accounts"}</p>
           <h2 className="mt-5 max-w-[12em] text-[clamp(2.75rem,7vw,6rem)] font-semibold leading-[0.95] tracking-[-0.05em] text-balance text-fg">
-            Pull up a chair
+            {session ? "Find your next game" : "Start at 800"}
           </h2>
           <p className="mt-6 max-w-md text-[1.0625rem] leading-relaxed text-fg-2">
-            Every member begins as a Squire, rated 800. The rest is decided at the board.
+            {session
+              ? "Quick play pairs you by rating in seconds. Or challenge a friend directly."
+              : "Every new account is a Squire, rated 800. Create one and play a rated game in under a minute."}
           </p>
           <div className="mt-10 flex flex-wrap justify-center gap-3">
             {session ? (
@@ -53,13 +55,13 @@ export default async function Home() {
                   Play now <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
                 </Link>
                 <Link href="/friends" className={button({ variant: "secondary", size: "lg" })}>
-                  Find friends
+                  Friends
                 </Link>
               </>
             ) : (
               <>
                 <Link href="/login?mode=register" className={button({ size: "lg" })}>
-                  Join the club <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+                  Create account <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
                 </Link>
                 <Link href="/play" className={button({ variant: "secondary", size: "lg" })}>
                   Find a game

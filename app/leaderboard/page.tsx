@@ -12,8 +12,8 @@ import { getCourtTitle } from "@/lib/titles";
 import { button, cx } from "@/lib/ui";
 
 export const metadata: Metadata = {
-  title: "The Royal Court · The OpenBoard",
-  description: "The club's members, ranked by Elo.",
+  title: "Leaderboard · The OpenBoard",
+  description: "Every player on The OpenBoard, ranked by Elo.",
 };
 
 const LIMIT = 100;
@@ -90,21 +90,21 @@ export default async function LeaderboardPage() {
         <div className="relative mx-auto w-full max-w-5xl px-5 pb-24 pt-14 lg:pt-20">
           <header className="max-w-3xl animate-rise">
             <p className="label flex items-center gap-3 text-fg-3">
-              <span className="text-signal">Standings</span>
+              <span className="text-signal">Leaderboard</span>
               <span className="h-px w-8 bg-line-strong" />
-              {String(rows.length).padStart(2, "0")} members
+              {String(rows.length).padStart(2, "0")} {rows.length === 1 ? "player" : "players"}
             </p>
             <h1 className="mt-5 text-[clamp(2.75rem,6vw,5rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-fg">
-              The Royal Court
+              Rankings
             </h1>
             <p className="mt-5 max-w-lg text-[1.0625rem] leading-relaxed text-fg-2">
-              Members ranked by Elo. Titles are won at the board, and lost there too.
+              Every player, ordered by Elo. Titles update with each rated result.
             </p>
           </header>
 
           {rows.length === 0 ? (
             <div className="mt-14 rounded-[22px] border border-dashed border-line-strong px-6 py-16 text-center">
-              <p className="text-xl font-semibold tracking-[-0.02em] text-fg">The court has yet to convene</p>
+              <p className="text-xl font-semibold tracking-[-0.02em] text-fg">No rated games yet</p>
               <Link href="/play" className={`${button({ variant: "secondary" })} mt-6`}>
                 Play the first rated game
               </Link>
@@ -122,7 +122,7 @@ export default async function LeaderboardPage() {
                           Rank
                         </th>
                         <th scope="col" className="py-3.5 pr-4 font-medium">
-                          Member
+                          Player
                         </th>
                         <th scope="col" className="py-3.5 pr-4 text-right font-medium">
                           Elo
@@ -192,7 +192,7 @@ export default async function LeaderboardPage() {
                 </div>
               </Reveal>
               <p className="label mt-5 text-fg-3">
-                Top {LIMIT} · ratings change only in rated games, settled when each game ends
+                Top {LIMIT} · ratings update when each rated game ends
               </p>
             </>
           )}

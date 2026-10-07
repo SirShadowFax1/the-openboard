@@ -8,7 +8,7 @@ import { COURT_TITLES } from "@/lib/titles";
 
 export const metadata: Metadata = {
   title: "Sign in · The OpenBoard",
-  description: "Sign in to The OpenBoard, or create your member account.",
+  description: "Sign in to The OpenBoard, or create an account.",
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -22,16 +22,16 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="flex flex-1 p-3 sm:p-4">
       <div className="mx-auto grid w-full max-w-[84rem] flex-1 gap-3 lg:grid-cols-2">
-        {/* Paper panel: the court you are joining. */}
+        {/* Paper panel: the titles a new account can earn. */}
         <aside className="relative hidden flex-col justify-between overflow-hidden rounded-[28px] bg-paper p-10 text-ink lg:flex">
           <div className="flex items-center gap-2.5">
             <BrandMark className="h-6 w-6 text-ink" />
             <span className="text-[1.0625rem] font-semibold tracking-[-0.03em]">The OpenBoard</span>
           </div>
           <div>
-            <p className="label text-ink-2">Eight ranks · one court</p>
+            <p className="label text-ink-2">Eight titles</p>
             <h2 className="mt-4 max-w-md text-[3.25rem] font-semibold leading-[0.95] tracking-[-0.045em]">
-              Earn your arms at the board
+              Climb from Peasant to Grand Monarch
             </h2>
             <ul className="mt-10 grid max-w-md grid-cols-4 gap-2">
               {COURT_TITLES.map((t, i) => (
@@ -46,7 +46,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
               ))}
             </ul>
           </div>
-          <p className="label text-ink-2">Every member begins as a Squire · 800</p>
+          <p className="label text-ink-2">New accounts start at 800 · Squire</p>
         </aside>
 
         {/* The form. */}

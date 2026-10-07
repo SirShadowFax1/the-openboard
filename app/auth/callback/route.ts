@@ -14,6 +14,6 @@ export async function GET(request: NextRequest) {
     if (!error) return NextResponse.redirect(`${origin}${next}`);
   }
 
-  const description = searchParams.get("error_description") ?? "That summons has expired or was already used.";
+  const description = searchParams.get("error_description") ?? "That link has expired or was already used.";
   return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(description)}`);
 }

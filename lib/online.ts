@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Chess, type PieceSymbol, type Square } from "chess.js";
-import { proclaim, type Ending, type MoveInput } from "@/lib/chess";
+import { describeEnding, type Ending, type MoveInput } from "@/lib/chess";
 import { getCourtTitle } from "@/lib/titles";
 
 export type Side = "white" | "black";
@@ -156,14 +156,14 @@ export function winnerColor(row: Pick<GameRow, "result">): "w" | "b" | null {
   return row.result === "white" ? "w" : row.result === "black" ? "b" : null;
 }
 
-/** The herald's proclamation for a finished online game. */
+/** How a finished online game reads (see describeEnding). */
 export function describeResult(row: Pick<GameRow, "result" | "termination">): {
   label: string;
   title: string;
   subtitle: string;
 } {
-  if (!row.termination) return { label: "Finished", title: "The Battle Is Ended", subtitle: "" };
-  return proclaim(row.termination, winnerColor(row));
+  if (!row.termination) return { label: "Finished", title: "Game over", subtitle: "" };
+  return describeEnding(row.termination, winnerColor(row));
 }
 
 export type Payout = {

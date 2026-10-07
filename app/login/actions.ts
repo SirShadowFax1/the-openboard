@@ -86,7 +86,7 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   if (!data.session) {
     return {
       status: "check-email",
-      message: `We sent a confirmation link to ${email}. Open it to finish joining the club.`,
+      message: `We sent a confirmation link to ${email}. Open it to activate your account.`,
       fields,
     };
   }

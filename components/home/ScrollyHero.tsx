@@ -19,27 +19,27 @@ type Chapter = {
 
 const CHAPTERS: Chapter[] = [
   {
-    tag: "A chess club",
-    title: "Chess for people who keep score",
-    body: "Rated games against real players, clocks kept by the house, and a court of titles you earn one result at a time.",
+    tag: "Rated online chess",
+    title: "Rated chess, real opponents",
+    body: "Choose a time control and get paired in seconds. Every result updates your Elo, and your title follows your rating.",
     cta: "start",
   },
   {
     tag: "Quick play",
-    title: "Pick a clock. We’ll find your opponent.",
-    body: "Choose anything from one-minute bullet to fifteen-minute rapid and join the queue. You’re paired with the nearest rating waiting, usually within seconds.",
-    points: ["Bullet 1+0 · Blitz 3+0, 5+0 · Rapid 10+0, 15+0", "Every game rated, every move refereed"],
+    title: "Paired by rating, in seconds",
+    body: "Join the queue for bullet, blitz or rapid. The server matches you with the closest rating that’s waiting.",
+    points: ["1+0 · 3+0 · 5+0 · 10+0 · 15+0", "Moves and clocks verified on the server"],
   },
   {
     tag: "Friends",
-    title: "Your rivals are one click away",
-    body: "Add the players you like to face and see when they’re online. A challenge reaches them wherever they are on the site, and a rematch is one button after the game.",
-    points: ["Live invites with accept and decline", "Rematch with colours reversed"],
+    title: "Challenge friends directly",
+    body: "See who’s online and send a challenge with your time control and colour. They can accept or decline from any page.",
+    points: ["Invites arrive in real time", "Rematch in one click, colours reversed"],
   },
   {
-    tag: "The court",
-    title: "Rise from Peasant to Grand Monarch",
-    body: "Every rated result moves your Elo the moment the game ends, and your title follows your rating. Eight ranks, each with its own arms.",
+    tag: "Titles",
+    title: "Eight titles, Peasant to Grand Monarch",
+    body: "Your title is set by your Elo and changes the moment a game is scored. New accounts start at 800 as a Squire.",
     cta: "court",
   },
 ];
@@ -169,14 +169,14 @@ export default function ScrollyHero() {
                           Play now <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
                         </Link>
                         <Link href="/friends" className={`${button({ variant: "secondary" })} sm:h-[3.25rem] sm:px-7 sm:text-[0.9375rem]`}>
-                          Find friends
+                          Add friends
                         </Link>
                       </div>
                     )}
                     {c.cta === "court" && (
                       <div className="mt-7 flex flex-wrap gap-3 lg:mt-9">
                         <Link href="/leaderboard" className={button({ variant: "paper", size: "lg" })}>
-                          See the Royal Court <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+                          View rankings <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
                         </Link>
                       </div>
                     )}
@@ -211,7 +211,7 @@ export default function ScrollyHero() {
               </div>
             </div>
             <figcaption className="label mt-3 hidden text-center text-fg-3 lg:block">
-              The Immortal Game · scroll to play it through
+              Scroll to replay the Immortal Game
             </figcaption>
           </figure>
         </div>

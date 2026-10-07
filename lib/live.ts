@@ -27,7 +27,7 @@ export function presenceOf(online: Record<string, OnlinePlayer>, id: string): Pr
 
 export const PRESENCE_LABEL: Record<PresenceStatus, string> = {
   online: "Online",
-  searching: "Looking for a game",
+  searching: "In queue",
   playing: "Playing",
   offline: "Offline",
 };

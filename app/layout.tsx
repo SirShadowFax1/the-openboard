@@ -18,7 +18,7 @@ const mono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "The OpenBoard",
-  description: "A chess club for rated games, live clocks, and a court of titles earned at the board.",
+  description: "Rated online chess with server-side clocks, instant Elo and eight titles to earn.",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

@@ -25,7 +25,7 @@ const OUTCOME_STYLE: Record<RecentGame["outcome"], [string, string]> = {
   draw: ["D", "bg-white/10 text-fg-2"],
 };
 
-/** A member's standing: arms, Elo, record, recent games and their place in the court. */
+/** A player's profile: title, Elo, record, recent games and progress through the titles. */
 export default function ProfileView({ profile, recent }: { profile: Profile; recent: RecentGame[] }) {
   const title = getCourtTitle(profile.rating);
   const next = nextCourtTitle(profile.rating);
@@ -85,11 +85,11 @@ export default function ProfileView({ profile, recent }: { profile: Profile; rec
           <span className="text-fg-2">
             {next ? (
               <>
-                <span className="font-mono font-semibold text-fg">{next.pointsNeeded}</span> points to{" "}
+                <span className="font-mono font-semibold text-fg">{next.pointsNeeded}</span> Elo to{" "}
                 <span className="font-semibold text-fg">{next.title.name}</span>
               </>
             ) : (
-              "The highest seat in the realm"
+              "Highest title reached"
             )}
           </span>
           <span className="font-mono text-xs text-fg-3">
@@ -130,7 +130,7 @@ export default function ProfileView({ profile, recent }: { profile: Profile; rec
           </div>
           {recent.length === 0 ? (
             <p className="mt-4 rounded-2xl border border-dashed border-line-strong px-5 py-8 text-sm text-fg-3">
-              No rated games yet. Your first result will appear here.
+              No rated games yet.
             </p>
           ) : (
             <ul className="mt-4 overflow-hidden rounded-2xl border border-line bg-panel">
@@ -170,7 +170,7 @@ export default function ProfileView({ profile, recent }: { profile: Profile; rec
         </Reveal>
 
         <Reveal delay={80}>
-          <h2 className="text-2xl font-semibold tracking-[-0.03em] text-fg">The court</h2>
+          <h2 className="text-2xl font-semibold tracking-[-0.03em] text-fg">Titles</h2>
           <ol className="relative mt-5 flex flex-col-reverse gap-1 before:absolute before:bottom-5 before:left-[1.1rem] before:top-5 before:w-px before:bg-line-strong">
             {COURT_TITLES.map((t) => {
               const current = t.name === title.name;

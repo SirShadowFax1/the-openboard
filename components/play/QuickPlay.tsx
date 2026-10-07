@@ -63,8 +63,8 @@ function Searching({ seconds, since, found }: { seconds: number; since: number |
       </p>
       <p className="mt-4 max-w-xs text-sm leading-relaxed text-fg-3">
         {found
-          ? "Setting up the board."
-          : "Pairing you with the nearest rating in the queue. You can leave this page; we'll bring you to the board."}
+          ? "Loading the board."
+          : "Matching by rating. Browse freely; the game opens automatically."}
       </p>
       {!found && (
         <button type="button" onClick={cancelSearch} className={cx(button({ variant: "secondary" }), "mt-7 min-w-40")}>
@@ -156,10 +156,10 @@ export default function QuickPlay() {
           {currentGameId ? (
             <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-signal/40 bg-signal/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="flex items-center gap-2.5 text-sm font-medium text-fg">
-                <LiveDot tone="signal" /> You have a game in progress.
+                <LiveDot tone="signal" /> You have a game in progress
               </p>
               <Link href={`/play/${currentGameId}`} className={button({ size: "sm" })}>
-                Return to the board <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+                Return to game <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </Link>
             </div>
           ) : me ? (
@@ -172,7 +172,7 @@ export default function QuickPlay() {
                 Sign in to play <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </Link>
               <Link href="/login?mode=register&next=/play" className={button({ variant: "secondary", size: "lg", block: true })}>
-                Join the club
+                Create account
               </Link>
             </div>
           )}
@@ -182,7 +182,7 @@ export default function QuickPlay() {
               {queueError}
             </p>
           )}
-          <p className="mt-4 text-center text-xs text-fg-3">Every game is rated. You&rsquo;re paired with the closest rating waiting.</p>
+          <p className="mt-4 text-center text-xs text-fg-3">All games are rated. Pairing favours the closest rating.</p>
         </>
       )}
     </div>

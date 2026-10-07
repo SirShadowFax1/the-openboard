@@ -55,7 +55,7 @@ export default function LiveGames({ initial }: { initial: LiveGame[] }) {
             <span />
             <span className="bg-white/[0.06]" />
           </span>
-          <p className="text-sm text-fg-3">No games on the boards right now.</p>
+          <p className="text-sm text-fg-3">No games in progress.</p>
         </div>
       ) : (
         <ul className="p-2">

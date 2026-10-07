@@ -34,7 +34,7 @@ function Fuse({ left }: { left: number }) {
 
 function sideNote(challenge: Challenge): string {
   const mine = colorForChallenged(challenge.color);
-  return mine === "random" ? "colours drawn by lot" : `you play ${mine === "white" ? "White" : "Black"}`;
+  return mine === "random" ? "random colours" : `you play ${mine === "white" ? "White" : "Black"}`;
 }
 
 function IncomingCard({ challenge, left }: { challenge: Challenge; left: number }) {
@@ -118,7 +118,7 @@ function OutgoingCard({ challenge, left }: { challenge: Challenge; left: number 
  * Live invites and notices, pinned to the corner of every page: challenges to answer,
  * challenges waiting on an answer, and short news (a declined challenge, a new friend).
  * Rematches for the game on screen are answered in the game room instead, and invites
- * wait while a game of yours is in progress.
+ * wait while you are at the board of your own live game.
  */
 export default function LiveToasts() {
   const { me, challenges, clockOffset, notices, dismissNotice, currentGameId } = useLive();
@@ -133,8 +133,10 @@ export default function LiveToasts() {
       ({ challenge, left }) =>
         left > 0 && challenge.status === "pending" && (viewingGame === null || challenge.rematch_of !== viewingGame),
     );
-  // Mid-game, invites wait: the board needs the attention, and the server would refuse anyway.
-  const incoming = currentGameId ? [] : open.filter(({ challenge }) => challenge.challenged === me?.id).slice(0, 3);
+  // On the board of your own live game, invites wait (the server would refuse them anyway).
+  // Anywhere else they show, so a stale game can never hide them.
+  const atMyBoard = currentGameId !== null && viewingGame === currentGameId;
+  const incoming = atMyBoard ? [] : open.filter(({ challenge }) => challenge.challenged === me?.id).slice(0, 3);
   const outgoing = open.filter(({ challenge }) => challenge.challenger === me?.id).slice(0, 2);
 
   if (incoming.length + outgoing.length + notices.length === 0) return null;
