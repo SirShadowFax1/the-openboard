@@ -4,14 +4,16 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Chess } from "chess.js";
-import { ArrowDownUp, Flag, Handshake, Palette, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDownUp, Box, Flag, Handshake, Palette, Square as Flat, Volume2, VolumeX, X } from "lucide-react";
 import ChessBoardView from "@/components/chess/ChessBoardView";
+import Board3D from "@/components/chess/board3d/Board3DLazy";
 import GameShell, { IconButton, RailActions, RailHeader, RailNotice } from "@/components/chess/GameShell";
 import PlayerStrip from "@/components/chess/PlayerStrip";
 import Scoresheet from "@/components/chess/Scoresheet";
 import { useLive } from "@/components/live/LiveProvider";
 import { playMoveSounds, playSound, setMuted } from "@/lib/audio";
 import { useBoardTheme } from "@/lib/board-theme";
+import { useBoardView } from "@/lib/board-view";
 import { capturedPieces, materialBalance, scoreLine, type MoveInput } from "@/lib/chess";
 import {
   buildGameFromUci,
@@ -146,6 +148,8 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
   }, [displayMoves, row.fen]);
   const history = useHistoryView(game);
   const { theme, next: nextTheme } = useBoardTheme();
+  const { view: boardView, toggle: toggleBoardView } = useBoardView();
+  const is3d = boardView === "3d";
   const sideToMove: Side = game.turn() === "w" ? "white" : "black";
   const lastPending = pending.at(-1);
   const clockBase = lastPending
@@ -361,6 +365,18 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
     Home: history.start,
     End: history.live,
   });
+  // "3" toggles the 3D board (useGameShortcuts only knows its fixed key set).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "3" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      event.preventDefault();
+      toggleBoardView();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleBoardView]);
 
   // ---- Render -------------------------------------------------------------------------------
   const seats: Record<Side, PlayerInfo | null> = {
@@ -520,20 +536,22 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
   }
 
   const winner = winnerColor(row);
+  const boardProps = {
+    id: `online-${gameId}`,
+    game: history.shown,
+    theme,
+    orientation,
+    movableColor: (row.status === "active" && mySide && history.isLive ? (mySide === "white" ? "w" : "b") : null) as
+      | "w"
+      | "b"
+      | null,
+    onMove: handleMove,
+  };
 
   return (
     <>
       <GameShell
-        board={
-          <ChessBoardView
-            id={`online-${gameId}`}
-            game={history.shown}
-            theme={theme}
-            orientation={orientation}
-            movableColor={row.status === "active" && mySide && history.isLive ? (mySide === "white" ? "w" : "b") : null}
-            onMove={handleMove}
-          />
-        }
+        board={is3d ? <Board3D {...boardProps} /> : <ChessBoardView {...boardProps} />}
         top={strip(otherSide(orientation))}
         bottom={strip(orientation)}
         side={
@@ -546,6 +564,9 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
                 <>
                   <IconButton label={`Board: ${theme.name}`} shortcut="T" onClick={nextTheme}>
                     <Palette className="h-4 w-4" strokeWidth={1.7} />
+                  </IconButton>
+                  <IconButton label={is3d ? "2D board" : "3D board"} shortcut="3" onClick={toggleBoardView} pressed={is3d}>
+                    {is3d ? <Flat className="h-4 w-4" strokeWidth={1.7} /> : <Box className="h-4 w-4" strokeWidth={1.7} />}
                   </IconButton>
                   <IconButton label="Flip the board" shortcut="F" onClick={() => setFlipped(!flipped)} pressed={flipped}>
                     <ArrowDownUp className="h-4 w-4" strokeWidth={1.7} />

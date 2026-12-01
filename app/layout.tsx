@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import { HeraldryDefs } from "@/components/Heraldry";
 import NavBar from "@/components/NavBar";
 import LiveProvider from "@/components/live/LiveProvider";
 import { getSession } from "@/lib/profile";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const sans = Instrument_Sans({
@@ -16,9 +17,29 @@ const mono = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+const DESCRIPTION = "Rated online chess with server-side clocks, instant Elo and eight titles to earn.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
+  applicationName: "The OpenBoard",
   title: "The OpenBoard",
-  description: "Rated online chess with server-side clocks, instant Elo and eight titles to earn.",
+  description: DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "The OpenBoard",
+    title: "The OpenBoard",
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "The OpenBoard",
+    description: DESCRIPTION,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b0c0e",
+  colorScheme: "dark",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

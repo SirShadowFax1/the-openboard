@@ -74,11 +74,16 @@ export default function ProfileView({ profile, recent }: { profile: Profile; rec
       </header>
 
       {/* The nav has no room for this on phones. */}
-      <form action={signOut} className="mt-8 sm:hidden">
-        <button type="submit" className={button({ variant: "secondary", size: "sm" })}>
-          <LogOut className="h-3.5 w-3.5" strokeWidth={2} /> Sign out
-        </button>
-      </form>
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        <Link href={`/player/${profile.username}`} className={button({ variant: "secondary", size: "sm" })}>
+          Public page
+        </Link>
+        <form action={signOut} className="sm:hidden">
+          <button type="submit" className={button({ variant: "secondary", size: "sm" })}>
+            <LogOut className="h-3.5 w-3.5" strokeWidth={2} /> Sign out
+          </button>
+        </form>
+      </div>
 
       <Reveal className="mt-12">
         <div className="flex items-baseline justify-between gap-4 text-sm">

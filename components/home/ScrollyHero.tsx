@@ -5,6 +5,9 @@ import Link from "next/link";
 import { Chess } from "chess.js";
 import { ArrowRight } from "lucide-react";
 import ChessBoardView from "@/components/chess/ChessBoardView";
+import Board3D from "@/components/chess/board3d/Board3DLazy";
+import { useBoardTheme } from "@/lib/board-theme";
+import { useBoardView, type BoardView } from "@/lib/board-view";
 import { LiveDot } from "@/components/ui/primitives";
 import { IMMORTAL_GAME } from "@/lib/famous-games";
 import { button, cx } from "@/lib/ui";
@@ -39,7 +42,7 @@ const CHAPTERS: Chapter[] = [
   {
     tag: "Titles",
     title: "Eight titles, Peasant to Grand Monarch",
-    body: "Your title is set by your Elo and changes the moment a game is scored. New accounts start at 800 as a Squire.",
+    body: "Your title is set by your Elo and changes the moment a game is scored. The leaderboard reorders live as games finish. New accounts start at 800 as a Squire.",
     cta: "court",
   },
 ];
@@ -60,6 +63,29 @@ function useSnapshots() {
   }, []);
 }
 
+/** A compact 2D/3D switch for the stage header; the choice is shared with the game room. */
+function ViewToggle({ view, onChange }: { view: BoardView; onChange: (view: BoardView) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Board view" className="flex rounded-md border border-line bg-night p-0.5">
+      {(["2d", "3d"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={view === v}
+          onClick={() => onChange(v)}
+          className={cx(
+            "rounded-[5px] px-2 py-0.5 font-mono text-[0.6875rem] font-semibold uppercase leading-4 transition-colors",
+            view === v ? "bg-raised text-signal shadow-[0_0_0_1px_var(--color-line-strong)]" : "text-fg-3 hover:text-fg",
+          )}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The home hero: a pinned stage that replays the Immortal Game as you scroll, while the
  * story beside it moves through four chapters.
@@ -68,6 +94,8 @@ export default function ScrollyHero() {
   const ref = useRef<HTMLElement>(null);
   const [progress, setProgress] = useState(0);
   const { snapshots, sans } = useSnapshots();
+  const { view, setView } = useBoardView();
+  const { theme } = useBoardTheme();
 
   useEffect(() => {
     let frame = 0;
@@ -193,12 +221,19 @@ export default function ScrollyHero() {
                 <span className="label min-w-0 truncate text-fg-3">
                   {IMMORTAL_GAME.white} — {IMMORTAL_GAME.black} · {IMMORTAL_GAME.place} {IMMORTAL_GAME.year}
                 </span>
-                <span className="label flex shrink-0 items-center gap-2 text-fg-2">
-                  <LiveDot tone="signal" /> Replay
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="label flex items-center gap-2 text-fg-2">
+                    <LiveDot tone="signal" /> Replay
+                  </span>
+                  <ViewToggle view={view} onChange={setView} />
                 </span>
               </div>
               <div className="p-2.5 sm:p-3">
-                <ChessBoardView id="immortal-game" game={snapshots[ply]} movableColor={null} />
+                {view === "3d" ? (
+                  <Board3D id="immortal-game" game={snapshots[ply]} movableColor={null} theme={theme} />
+                ) : (
+                  <ChessBoardView id="immortal-game" game={snapshots[ply]} movableColor={null} theme={theme} />
+                )}
               </div>
               <div className="flex items-center justify-between border-t border-line px-4 py-2.5 font-mono text-xs">
                 <span className="text-fg-3">

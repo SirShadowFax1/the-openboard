@@ -110,7 +110,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
             <SpotlightCard spot={SPOT} className={CARD}>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <CardHead tag="05 · Leaderboard" title="Top players" />
+                  <CardHead tag="05 · Leaderboard" title="Live rankings" />
                 </div>
                 <Link href="/leaderboard" className="rounded-full border border-paper-line p-2 transition-colors hover:bg-paper" aria-label="View the leaderboard">
                   <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
@@ -124,7 +124,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
                     <li key={p.id} className="flex items-center gap-3 rounded-xl bg-paper px-3 py-2.5">
                       <span className="w-5 font-mono text-xs text-ink-2">0{i + 1}</span>
                       <TitleCrest title={getCourtTitle(p.rating).name} className="h-5 w-5 text-ink" />
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{p.username}</span>
+                      <Link href={`/player/${p.username}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:underline">{p.username}</Link>
                       <span className="font-mono text-sm font-semibold">{p.rating}</span>
                     </li>
                   ))}
