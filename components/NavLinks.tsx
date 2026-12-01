@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Swords, Trophy, Users } from "lucide-react";
 import { useLive } from "@/components/live/LiveProvider";
 import { cx } from "@/lib/ui";
 
 const LINKS = [
-  { href: "/play", label: "Play", short: "Play" },
-  { href: "/friends", label: "Friends", short: "Friends" },
-  { href: "/leaderboard", label: "Leaderboard", short: "Ranks" },
+  { href: "/play", label: "Play", short: "Play", Icon: Swords },
+  { href: "/friends", label: "Friends", short: "Friends", Icon: Users },
+  { href: "/leaderboard", label: "Leaderboard", short: "Ranks", Icon: Trophy },
 ];
 
 /** Pill navigation with a thumb that slides to the active page. */
@@ -34,17 +35,22 @@ export default function NavLinks() {
           transform: `translateX(${Math.max(active, 0) * 100}%)`,
         }}
       />
-      {LINKS.map(({ href, label, short }, i) => (
+      {LINKS.map(({ href, label, short, Icon }, i) => (
         <Link
           key={href}
           href={href}
           aria-label={href === "/friends" && waiting ? `${label}, ${waiting} new request${waiting === 1 ? "" : "s"}` : label}
           aria-current={i === active ? "page" : undefined}
           className={cx(
-            "relative z-10 rounded-full px-3 py-1.5 text-center text-[0.8125rem] font-medium transition-colors md:px-4",
+            "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-center text-[0.8125rem] font-medium transition-colors md:px-4",
             i === active ? "text-fg" : "text-fg-2 hover:text-fg",
           )}
         >
+          <Icon
+            className={cx("hidden h-3.5 w-3.5 transition-colors md:block", i === active ? "text-signal" : "text-fg-3")}
+            strokeWidth={1.9}
+            aria-hidden="true"
+          />
           <span className="md:hidden">{short}</span>
           <span className="hidden md:inline">{label}</span>
           {href === "/friends" && waiting > 0 && (

@@ -6,6 +6,7 @@ import { Canvas } from "@react-three/fiber";
 import { BOARD_THEMES, type BoardTheme } from "@/lib/board-theme";
 import { findKing, type MoveInput } from "@/lib/chess";
 import { cx } from "@/lib/ui";
+import { loadStaunton } from "./board3d/models";
 import Scene from "./board3d/Scene";
 import { trackPieces } from "./board3d/track";
 import PromotionModal from "./PromotionModal";
@@ -22,6 +23,26 @@ type Board3DProps = {
   theme?: BoardTheme;
   className?: string;
 };
+
+// This chunk only loads when the 3D view is chosen, so start fetching the sculpted pieces right away.
+if (typeof window !== "undefined") void loadStaunton();
+
+const SMALL_QUERY = "(max-width: 640px)";
+
+function subscribeSmall(callback: () => void) {
+  const query = window.matchMedia(SMALL_QUERY);
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+}
+
+/** Phones render at a lower pixel ratio to stay smooth. */
+function useSmallScreen(): boolean {
+  return useSyncExternalStore(
+    subscribeSmall,
+    () => window.matchMedia(SMALL_QUERY).matches,
+    () => false,
+  );
+}
 
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -48,7 +69,7 @@ function describe(game: Chess): string {
 
 /**
  * The 3D board: same contract as `ChessBoardView`. Click a piece, then a highlighted square.
- * Drag to orbit the view, double-click to reset it.
+ * Drag a piece (or tap it, then tap a square) to move. Drag empty space or right-drag to orbit; double-click resets the view.
  */
 export default function Board3D({
   id,
@@ -62,6 +83,7 @@ export default function Board3D({
   const fen = game.fen();
   const plies = game.history().length;
   const reduced = usePrefersReducedMotion();
+  const small = useSmallScreen();
   const [selection, setSelection] = useState<{ fen: string; square: Square } | null>(null);
   const [promotion, setPromotion] = useState<{ fen: string; from: Square; to: Square } | null>(null);
   const selected = selection?.fen === fen ? selection.square : null;
@@ -123,7 +145,7 @@ export default function Board3D({
       >
         <Canvas
           frameloop="demand"
-          dpr={[1, 2]}
+          dpr={[1, small ? 1.5 : 2]}
           shadows="soft"
           camera={{ fov: 27, near: 8, far: 70, position: [0, 15, 18] }}
           gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}

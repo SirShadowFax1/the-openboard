@@ -2,17 +2,20 @@
 
 import { useRef, type HTMLAttributes, type PointerEvent } from "react";
 import { cx } from "@/lib/ui";
+import GlowBorder from "./GlowBorder";
 
 type SpotlightCardProps = HTMLAttributes<HTMLDivElement> & {
   /** Colour of the light that follows the pointer. */
   spot?: string;
+  /** Also light the border on the side facing the pointer. */
+  glow?: boolean;
 };
 
 /**
  * A surface with a soft light that follows the pointer. The position is written to CSS
  * variables directly, so moving the mouse never re-renders React.
  */
-export default function SpotlightCard({ spot, className, style, onPointerMove, children, ...rest }: SpotlightCardProps) {
+export default function SpotlightCard({ spot, glow = false, className, style, onPointerMove, children, ...rest }: SpotlightCardProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   function handleMove(event: PointerEvent<HTMLDivElement>) {
@@ -34,6 +37,7 @@ export default function SpotlightCard({ spot, className, style, onPointerMove, c
       {...rest}
     >
       {children}
+      {glow && <GlowBorder />}
     </div>
   );
 }

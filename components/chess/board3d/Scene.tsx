@@ -1,42 +1,53 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Color, PieceSymbol, Square } from "chess.js";
-import { useFrame, useStore, useThree } from "@react-three/fiber";
+import { useFrame, useStore, useThree, type ThreeEvent } from "@react-three/fiber";
 import {
   BoxGeometry,
-  CanvasTexture,
-  Color as ThreeColor,
   CircleGeometry,
+  Color as ThreeColor,
+  CylinderGeometry,
   ExtrudeGeometry,
+  Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   PMREMGenerator,
+  Raycaster,
   RingGeometry,
   Shape,
+  ShapeGeometry,
   ShadowMaterial,
-  SRGBColorSpace,
+  Vector2,
+  Vector3,
+  type BufferGeometry,
   type Group,
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { BoardTheme } from "@/lib/board-theme";
 import { createPieceGeometries } from "./geometry";
+import { loadStaunton, loadedStaunton, type PieceGeometries } from "./models";
+import { blobTexture, boardTexture, frameTexture, grainBumpTexture, labelTexture, ringTexture } from "./textures";
 import type { TrackedPiece } from "./track";
 
 const FILES = "abcdefgh";
 const SIGNAL = "#e3b55b";
 const DANGER = "#ef5b55";
-const IVORY = "#f7f3ea";
-const EBONY = "#25272c";
 
-const MOVE_SECONDS = 0.3;
-const HOP = 0.32;
+const HOP = 0.1;
+const KNIGHT_HOP = 0.5;
 const DEFAULT_POL = 0.92;
 const POL_RANGE: [number, number] = [0.38, 1.28];
 const AZ_RANGE = 1.1;
 const DISTANCE = 22;
+const INTRO_SECONDS = 1.5;
+const DRAG_LIFT = 0.34;
+const HOVER_LIFT = 0.07;
+const SELECT_LIFT = 0.16;
 
 /** Board space: a square is 1 unit, the centre of the board is the origin, white sits at +z. */
 function squareX(square: Square): number {
@@ -45,7 +56,12 @@ function squareX(square: Square): number {
 function squareZ(square: Square): number {
   return 4.5 - Number(square[1]);
 }
-const ALL_SQUARES: Square[] = Array.from({ length: 64 }, (_, i) => `${FILES[i % 8]}${8 - Math.floor(i / 8)}` as Square);
+function squareAt(x: number, z: number): Square | null {
+  const file = Math.floor(x + 4);
+  const row = Math.floor(z + 4);
+  if (file < 0 || file > 7 || row < 0 || row > 7) return null;
+  return `${FILES[file]}${8 - row}` as Square;
+}
 
 function parseOverlay(css: string): { color: string; opacity: number } {
   const m = css.match(/(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)/);
@@ -67,41 +83,50 @@ function roundedRect(half: number, r: number): Shape {
   return s;
 }
 
-function labelTexture(char: string): CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 96;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = "rgba(231, 226, 216, 0.62)";
-    ctx.font = "600 56px ui-monospace, Menlo, Consolas, monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(char, 48, 52);
-  }
-  const t = new CanvasTexture(canvas);
-  t.colorSpace = SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-function glowTexture(): CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, "rgba(255,255,255,1)");
-    g.addColorStop(0.35, "rgba(255,255,255,0.55)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-  }
-  const t = new CanvasTexture(canvas);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
-
 const noRaycast = () => null;
+const meshRaycast = Mesh.prototype.raycast;
+
+/* Reused by every drag move so the pointer path allocates nothing. */
+const ray = new Raycaster();
+const ndc = new Vector2();
+const floor = new Plane(new Vector3(0, 1, 0), 0);
+const hitPoint = new Vector3();
+
+function pointOnBoard(clientX: number, clientY: number, el: HTMLElement, camera: PerspectiveCamera): Vector3 | null {
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return null;
+  ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.ray.intersectPlane(floor, hitPoint);
+}
+
+/** Shared between the camera rig and the pieces so one gesture is either an orbit or a piece drag. */
+class Gesture {
+  /** A piece drag owns this pointer: the camera must not orbit. */
+  claimed = false;
+  /** The pointer travelled as a drag: the click that follows is not a click. */
+  dragged = false;
+  reset() {
+    this.claimed = false;
+    this.dragged = false;
+  }
+  claim() {
+    this.claimed = true;
+  }
+  release() {
+    this.claimed = false;
+  }
+  drag() {
+    this.dragged = true;
+  }
+}
+
+type Api = {
+  canMove: boolean;
+  selected: Square | null;
+  targets: Set<Square>;
+  onSquare: (square: Square) => void;
+};
 
 type SceneProps = {
   pieces: TrackedPiece[];
@@ -117,6 +142,11 @@ type SceneProps = {
   onSquare: (square: Square) => void;
 };
 
+function heightOf(g: BufferGeometry): number {
+  if (!g.boundingBox) g.computeBoundingBox();
+  return g.boundingBox ? g.boundingBox.max.y : 1;
+}
+
 export default function Scene({
   pieces,
   theme,
@@ -131,30 +161,70 @@ export default function Scene({
   onSquare,
 }: SceneProps) {
   const store = useStore();
+  const [gesture] = useState(() => new Gesture());
+  const dropTile = useRef<Mesh>(null);
+  const api = useRef<Api>({ canMove, selected, targets: new Set(), onSquare });
+  const targetSet = useMemo(() => new Set(targets.map((t) => t.square)), [targets]);
+  useLayoutEffect(() => {
+    api.current = { canMove, selected, targets: targetSet, onSquare };
+  });
 
   // Everything below is built once and shared by all pieces and squares.
   const assets = useMemo(() => {
     const labels = [...FILES, ..."12345678"].map((c) => labelTexture(c));
+    const ivory = new MeshPhysicalMaterial({
+      color: "#f2e6cd",
+      roughness: 0.4,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.34,
+      sheen: 0.5,
+      sheenRoughness: 0.55,
+      sheenColor: new ThreeColor("#ffe2a8"),
+    });
+    const ebony = new MeshPhysicalMaterial({
+      color: "#19181b",
+      roughness: 0.32,
+      clearcoat: 1,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.5,
+    });
+    const frameTex = frameTexture();
+    const bump = grainBumpTexture();
+    const frameShape = roundedRect(4.62, 0.16);
+    frameShape.holes.push(roundedRect(4.04, 0.02));
+    const inlayShape = roundedRect(4.2, 0.03);
+    inlayShape.holes.push(roundedRect(4.15, 0.02));
+    const blob = blobTexture();
     return {
       geos: createPieceGeometries(),
-      ivory: new MeshPhysicalMaterial({ color: IVORY, roughness: 0.34, clearcoat: 0.35, clearcoatRoughness: 0.3 }),
-      ebony: new MeshPhysicalMaterial({ color: EBONY, roughness: 0.28, clearcoat: 0.45, clearcoatRoughness: 0.25 }),
-      squareGeo: new BoxGeometry(1, 0.1, 1),
+      ivory,
+      ebony,
+      ivoryFade: ivory.clone(),
+      ebonyFade: ebony.clone(),
       plane: new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       dot: new CircleGeometry(0.17, 32).rotateX(-Math.PI / 2),
       ring: new RingGeometry(0.37, 0.46, 48).rotateX(-Math.PI / 2),
-      frame: (() => {
-        const shape = roundedRect(4.62, 0.16);
-        shape.holes.push(roundedRect(4.0, 0.02));
-        return new ExtrudeGeometry(shape, {
-          depth: 0.14,
-          bevelEnabled: true,
-          bevelThickness: 0.04,
-          bevelSize: 0.04,
-          bevelSegments: 3,
-          curveSegments: 6,
-        }).rotateX(-Math.PI / 2);
-      })(),
+      hit: new CylinderGeometry(0.36, 0.36, 1, 12).translate(0, 0.5, 0),
+      hitMat: new MeshBasicMaterial({ visible: false }),
+      bodyGeo: new BoxGeometry(8, 0.2, 8),
+      bodyMat: new MeshStandardMaterial({ color: "#16171a", roughness: 0.7 }),
+      frame: new ExtrudeGeometry(frameShape, {
+        depth: 0.14,
+        bevelEnabled: true,
+        bevelThickness: 0.04,
+        bevelSize: 0.04,
+        bevelSegments: 3,
+        curveSegments: 6,
+      }).rotateX(-Math.PI / 2),
+      inlay: new ShapeGeometry(inlayShape, 4).rotateX(-Math.PI / 2),
+      inlayMat: new MeshStandardMaterial({
+        color: SIGNAL,
+        roughness: 0.32,
+        metalness: 0.85,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
       slab: new ExtrudeGeometry(roundedRect(4.78, 0.3), {
         depth: 0.34,
         bevelEnabled: true,
@@ -163,73 +233,145 @@ export default function Scene({
         bevelSegments: 3,
         curveSegments: 8,
       }).rotateX(-Math.PI / 2),
-      frameMat: new MeshStandardMaterial({ color: "#1d1e23", roughness: 0.42, metalness: 0.2 }),
+      frameTex,
+      frameMat: new MeshPhysicalMaterial({
+        color: "#6a4a30",
+        map: frameTex,
+        roughness: 0.5,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.35,
+      }),
       slabMat: new MeshStandardMaterial({ color: "#121316", roughness: 0.55, metalness: 0.1 }),
-      labelGeo: new PlaneGeometry(0.28, 0.28).rotateX(-Math.PI / 2),
+      labelGeo: new PlaneGeometry(0.3, 0.3).rotateX(-Math.PI / 2),
       labels,
-      labelMats: labels.map((t) => new MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, depthWrite: false })),
-      glow: glowTexture(),
-      shadowMat: new ShadowMaterial({ opacity: 0.42 }),
+      labelMats: labels.map(
+        (t) =>
+          new MeshBasicMaterial({
+            map: t,
+            transparent: true,
+            toneMapped: false,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -3,
+            polygonOffsetUnits: -3,
+          }),
+      ),
+      bump,
+      blob,
+      ringTex: ringTexture(),
+      shadowMat: new ShadowMaterial({ opacity: 0.4 }),
+      blobShadow: new MeshBasicMaterial({
+        color: "#000000",
+        map: blob,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+      tableAO: new MeshBasicMaterial({
+        color: "#000000",
+        map: blob,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        toneMapped: false,
+      }),
     };
   }, []);
+
+  // Sculpted pieces replace the procedural ones once the GLB arrives; any piece it lacks keeps its fallback.
+  const [sculpted, setSculpted] = useState<Partial<PieceGeometries> | null>(() => loadedStaunton());
+  useEffect(() => {
+    let live = true;
+    void loadStaunton().then((found) => {
+      if (live && found) setSculpted(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const geos = useMemo<PieceGeometries>(() => ({ ...assets.geos, ...sculpted }), [assets.geos, sculpted]);
+  const heights = useMemo(() => {
+    const out = {} as Record<PieceSymbol, number>;
+    for (const t of Object.keys(geos) as PieceSymbol[]) out[t] = heightOf(geos[t]) + 0.06;
+    return out;
+  }, [geos]);
 
   // Square and highlight materials follow the board theme.
   const themed = useMemo(() => {
     const last = parseOverlay(theme.lastMove);
+    const map = boardTexture(theme);
     return {
-      light: new MeshStandardMaterial({ color: new ThreeColor(theme.light), roughness: 0.52, metalness: 0.02 }),
-      dark: new MeshStandardMaterial({ color: new ThreeColor(theme.dark), roughness: 0.5, metalness: 0.02 }),
+      map,
+      board: new MeshStandardMaterial({ map, bumpMap: assets.bump, bumpScale: 0.9, roughness: 0.46, metalness: 0.02 }),
       last: new MeshBasicMaterial({
         color: last.color,
-        opacity: Math.min(0.75, last.opacity * 1.25),
+        opacity: Math.min(0.78, last.opacity * 1.3),
         transparent: true,
         depthWrite: false,
         toneMapped: false,
       }),
     };
-  }, [theme]);
+  }, [theme, assets.bump]);
 
   const fixed = useMemo(
     () => ({
       selected: new MeshBasicMaterial({ color: SIGNAL, opacity: 0.62, transparent: true, depthWrite: false, toneMapped: false }),
+      drop: new MeshBasicMaterial({ color: SIGNAL, opacity: 0.55, transparent: true, depthWrite: false, toneMapped: false }),
       marker: new MeshBasicMaterial({ color: SIGNAL, opacity: 0.92, transparent: true, depthWrite: false, toneMapped: false }),
       check: new MeshBasicMaterial({
         color: DANGER,
-        opacity: 0.95,
+        opacity: 0.9,
         transparent: true,
         depthWrite: false,
         toneMapped: false,
-        map: assets.glow,
+        map: assets.ringTex,
       }),
     }),
-    [assets.glow],
+    [assets.ringTex],
   );
 
   useEffect(() => {
     return () => {
       for (const g of Object.values(assets.geos)) g.dispose();
-      assets.ivory.dispose();
-      assets.ebony.dispose();
-      assets.squareGeo.dispose();
-      assets.plane.dispose();
-      assets.dot.dispose();
-      assets.ring.dispose();
-      assets.frame.dispose();
-      assets.slab.dispose();
-      assets.frameMat.dispose();
-      assets.slabMat.dispose();
-      assets.labelGeo.dispose();
-      assets.labelMats.forEach((m) => m.dispose());
-      assets.labels.forEach((t) => t.dispose());
-      assets.glow.dispose();
-      assets.shadowMat.dispose();
+      for (const m of [
+        assets.ivory,
+        assets.ebony,
+        assets.ivoryFade,
+        assets.ebonyFade,
+        assets.frameMat,
+        assets.slabMat,
+        assets.inlayMat,
+        assets.bodyMat,
+        assets.hitMat,
+        assets.shadowMat,
+        assets.blobShadow,
+        assets.tableAO,
+        ...assets.labelMats,
+      ]) {
+        m.dispose();
+      }
+      for (const g of [
+        assets.plane,
+        assets.dot,
+        assets.ring,
+        assets.hit,
+        assets.bodyGeo,
+        assets.frame,
+        assets.inlay,
+        assets.slab,
+        assets.labelGeo,
+      ]) {
+        g.dispose();
+      }
+      for (const t of [...assets.labels, assets.frameTex, assets.bump, assets.blob, assets.ringTex]) t.dispose();
     };
   }, [assets]);
 
   useEffect(() => {
     return () => {
-      themed.light.dispose();
-      themed.dark.dispose();
+      themed.board.dispose();
+      themed.map.dispose();
       themed.last.dispose();
     };
   }, [themed]);
@@ -237,20 +379,20 @@ export default function Scene({
   useEffect(() => {
     return () => {
       fixed.selected.dispose();
+      fixed.drop.dispose();
       fixed.marker.dispose();
       fixed.check.dispose();
     };
   }, [fixed]);
 
-  // Studio environment for reflections, and a canvas that lets the page scroll vertically.
+  // Studio environment for reflections.
   useEffect(() => {
     const { gl, scene, invalidate } = store.getState();
-    gl.domElement.style.touchAction = "pan-y";
     const generator = new PMREMGenerator(gl);
     const room = new RoomEnvironment();
     const target = generator.fromScene(room, 0.04);
     scene.environment = target.texture;
-    scene.environmentIntensity = 0.5;
+    scene.environmentIntensity = 0.55;
     invalidate();
     return () => {
       scene.environment = null;
@@ -260,15 +402,20 @@ export default function Scene({
     };
   }, [store]);
 
-  const setCursor = (pointer: boolean) => {
-    store.getState().gl.domElement.style.cursor = pointer ? "pointer" : "";
+  // On your move the board owns touch (so a piece can be dragged); otherwise the page may scroll vertically.
+  useEffect(() => {
+    const el = store.getState().gl.domElement;
+    el.style.touchAction = canMove ? "none" : "pan-y";
+  }, [store, canMove]);
+
+  const setCursor = (cursor: "pointer" | "grabbing" | "") => {
+    store.getState().gl.domElement.style.cursor = cursor;
   };
-  const targetSet = useMemo(() => new Set(targets.map((t) => t.square)), [targets]);
   const labelRotation = orientation === "white" ? 0 : Math.PI;
 
   return (
     <>
-      <CameraRig orientation={orientation} reduced={reduced} />
+      <CameraRig orientation={orientation} reduced={reduced} gesture={gesture} />
 
       <hemisphereLight args={["#dfe6ff", "#1a1510", 0.35]} />
       <directionalLight
@@ -289,40 +436,43 @@ export default function Scene({
       />
       <directionalLight position={[7, 5, -6]} intensity={0.7} color="#9fb4ff" />
 
-      {/* Table: catches the board's shadow and nothing else */}
+      {/* Table: catches the board's shadow, plus a soft pool of darkness so the board sits on something */}
       <mesh geometry={assets.plane} material={assets.shadowMat} position={[0, -0.64, 0]} scale={40} receiveShadow raycast={noRaycast} />
+      <mesh geometry={assets.plane} material={assets.tableAO} position={[0, -0.63, 0]} scale={17} raycast={noRaycast} />
       <mesh geometry={assets.slab} material={assets.slabMat} position={[0, -0.58, 0]} castShadow receiveShadow raycast={noRaycast} />
       <mesh geometry={assets.frame} material={assets.frameMat} position={[0, -0.12, 0]} castShadow receiveShadow raycast={noRaycast} />
+      <mesh geometry={assets.inlay} material={assets.inlayMat} position={[0, 0.064, 0]} raycast={noRaycast} />
 
-      {/* Squares */}
-      {ALL_SQUARES.map((sq) => {
-        const light = (FILES.indexOf(sq[0]) + Number(sq[1])) % 2 === 1;
-        return (
-          <mesh
-            key={sq}
-            geometry={assets.squareGeo}
-            material={light ? themed.light : themed.dark}
-            position={[squareX(sq), -0.05, squareZ(sq)]}
-            receiveShadow
-            onClick={(e) => {
-              if (e.delta > 6) return;
-              e.stopPropagation();
-              onSquare(sq);
-            }}
-            onPointerOver={() => setCursor(targetSet.has(sq))}
-            onPointerOut={() => setCursor(false)}
-          />
-        );
-      })}
+      {/* The playing surface: one textured plane, squares are found from the hit point */}
+      <mesh geometry={assets.bodyGeo} material={assets.bodyMat} position={[0, -0.101, 0]} raycast={noRaycast} />
+      <mesh
+        geometry={assets.plane}
+        material={themed.board}
+        scale={8}
+        receiveShadow
+        onClick={(e) => {
+          if (e.delta > 6 || gesture.dragged) return;
+          const sq = squareAt(e.point.x, e.point.z);
+          if (!sq) return;
+          e.stopPropagation();
+          onSquare(sq);
+        }}
+        onPointerMove={(e) => {
+          if (gesture.claimed) return;
+          const sq = squareAt(e.point.x, e.point.z);
+          setCursor(sq && targetSet.has(sq) ? "pointer" : "");
+        }}
+        onPointerOut={() => setCursor("")}
+      />
 
-      {/* Coordinates on the frame */}
+      {/* Coordinates inlaid in the frame */}
       <group rotation={[0, labelRotation, 0]}>
         {[...FILES].map((f, i) => (
           <mesh
             key={f}
             geometry={assets.labelGeo}
             material={assets.labelMats[i]}
-            position={[(i - 3.5) * (labelRotation ? -1 : 1), 0.065, labelRotation ? -4.31 : 4.31]}
+            position={[(i - 3.5) * (labelRotation ? -1 : 1), 0.066, labelRotation ? -4.4 : 4.4]}
             raycast={noRaycast}
           />
         ))}
@@ -331,7 +481,7 @@ export default function Scene({
             key={r}
             geometry={assets.labelGeo}
             material={assets.labelMats[8 + i]}
-            position={[labelRotation ? 4.31 : -4.31, 0.065, (4.5 - Number(r)) * (labelRotation ? -1 : 1)]}
+            position={[labelRotation ? 4.4 : -4.4, 0.066, (4.5 - Number(r)) * (labelRotation ? -1 : 1)]}
             raycast={noRaycast}
           />
         ))}
@@ -356,15 +506,8 @@ export default function Scene({
           raycast={noRaycast}
         />
       )}
-      {checkSquare && (
-        <mesh
-          geometry={assets.plane}
-          material={fixed.check}
-          position={[squareX(checkSquare), 0.016, squareZ(checkSquare)]}
-          scale={1.7}
-          raycast={noRaycast}
-        />
-      )}
+      <mesh ref={dropTile} geometry={assets.plane} material={fixed.drop} position={[0, 0.014, 0]} visible={false} raycast={noRaycast} />
+      {checkSquare && <CheckRing key={checkSquare} square={checkSquare} geometry={assets.plane} material={fixed.check} reduced={reduced} />}
       {targets.map(({ square, capture }) => (
         <mesh
           key={`to-${square}`}
@@ -375,17 +518,28 @@ export default function Scene({
         />
       ))}
 
+      {/* Compiles the fade variants of the piece materials up front, so the first capture doesn't stutter */}
+      <mesh geometry={assets.plane} material={assets.ivoryFade} position={[0, 0.5, 0]} scale={0.0001} raycast={noRaycast} />
+      <mesh geometry={assets.plane} material={assets.ebonyFade} position={[0, 0.5, 0]} scale={0.0001} raycast={noRaycast} />
+
       {/* Pieces */}
       {pieces.map((piece) => (
         <PieceMesh
           key={piece.id}
           piece={piece}
-          geometry={assets.geos[piece.type]}
+          geometry={geos[piece.type]}
+          height={heights[piece.type]}
           material={piece.color === "w" ? assets.ivory : assets.ebony}
+          hitGeometry={assets.hit}
+          hitMaterial={assets.hitMat}
+          shadowGeometry={assets.plane}
+          shadowMaterial={assets.blobShadow}
           selected={selected === piece.square && piece.alive}
           interactive={canMove && piece.color === turn}
           reduced={reduced}
-          onSquare={onSquare}
+          api={api}
+          gesture={gesture}
+          dropTile={dropTile}
           setCursor={setCursor}
         />
       ))}
@@ -393,15 +547,55 @@ export default function Scene({
   );
 }
 
+function CheckRing({
+  square,
+  geometry,
+  material,
+  reduced,
+}: {
+  square: Square;
+  geometry: BufferGeometry;
+  material: MeshBasicMaterial;
+  reduced: boolean;
+}) {
+  const mesh = useRef<Mesh>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  useFrame((state) => {
+    const m = mesh.current;
+    if (!m) return;
+    const k = reduced ? 0.6 : 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 3.6);
+    m.scale.setScalar(1.55 + 0.4 * k);
+    (m.material as MeshBasicMaterial).opacity = 0.5 + 0.45 * k;
+    if (!reduced) invalidate();
+  });
+  return (
+    <mesh
+      ref={mesh}
+      geometry={geometry}
+      material={material}
+      position={[squareX(square), 0.016, squareZ(square)]}
+      scale={1.8}
+      raycast={noRaycast}
+    />
+  );
+}
+
 type PieceMeshProps = {
   piece: TrackedPiece;
-  geometry: ReturnType<typeof createPieceGeometries>[PieceSymbol];
+  geometry: BufferGeometry;
+  height: number;
   material: MeshPhysicalMaterial;
+  hitGeometry: BufferGeometry;
+  hitMaterial: MeshBasicMaterial;
+  shadowGeometry: BufferGeometry;
+  shadowMaterial: MeshBasicMaterial;
   selected: boolean;
   interactive: boolean;
   reduced: boolean;
-  onSquare: (square: Square) => void;
-  setCursor: (pointer: boolean) => void;
+  api: RefObject<Api>;
+  gesture: Gesture;
+  dropTile: RefObject<Mesh | null>;
+  setCursor: (cursor: "pointer" | "grabbing" | "") => void;
 };
 
 type PieceState = {
@@ -413,17 +607,47 @@ type PieceState = {
   tx: number;
   tz: number;
   t: number;
+  dur: number;
   hop: number;
   scale: number;
   delay: number;
   lift: number;
   alive: boolean;
   selected: boolean;
+  hover: boolean;
+  drag: boolean;
+  dx: number;
+  dz: number;
+  fadeMat: MeshPhysicalMaterial | null;
 };
 
-function PieceMesh({ piece, geometry, material, selected, interactive, reduced, onSquare, setCursor }: PieceMeshProps) {
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+function PieceMesh({
+  piece,
+  geometry,
+  height,
+  material,
+  hitGeometry,
+  hitMaterial,
+  shadowGeometry,
+  shadowMaterial,
+  selected,
+  interactive,
+  reduced,
+  api,
+  gesture,
+  dropTile,
+  setCursor,
+}: PieceMeshProps) {
   const group = useRef<Group>(null);
+  const body = useRef<Mesh>(null);
+  const shadow = useRef<Mesh>(null);
   const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const live = useRef({ piece, interactive });
+  const stopDrag = useRef<(() => void) | null>(null);
   const state = useRef<PieceState>({
     ready: false,
     x: 0,
@@ -433,12 +657,22 @@ function PieceMesh({ piece, geometry, material, selected, interactive, reduced, 
     tx: 0,
     tz: 0,
     t: 1,
+    dur: 0.3,
     hop: 0,
     scale: 1,
     delay: 0,
     lift: 0,
     alive: true,
     selected: false,
+    hover: false,
+    drag: false,
+    dx: 0,
+    dz: 0,
+    fadeMat: null,
+  });
+
+  useLayoutEffect(() => {
+    live.current = { piece, interactive };
   });
 
   // A new square or a capture starts a glide or a fade; the first placement is instant.
@@ -454,16 +688,18 @@ function PieceMesh({ piece, geometry, material, selected, interactive, reduced, 
       s.hop = 0;
       s.scale = piece.alive ? 1 : 0;
       s.delay = 0;
-      s.lift = selected ? 0.16 : 0;
+      s.lift = selected ? SELECT_LIFT : 0;
     } else {
       if (tx !== s.tx || tz !== s.tz) {
         s.fx = s.x;
         s.fz = s.z;
         s.t = 0;
+        const dist = Math.hypot(tx - s.x, tz - s.z);
+        s.dur = Math.min(0.5, 0.26 + 0.045 * dist);
       }
       s.tx = tx;
       s.tz = tz;
-      if (piece.alive !== s.alive) s.delay = piece.alive ? 0 : 0.14;
+      if (piece.alive !== s.alive) s.delay = piece.alive ? 0 : 0.12;
     }
     s.alive = piece.alive;
     s.selected = selected;
@@ -476,74 +712,231 @@ function PieceMesh({ piece, geometry, material, selected, interactive, reduced, 
     invalidate();
   }, [piece.square, piece.alive, selected, reduced, invalidate]);
 
+  useEffect(() => {
+    const s = state.current;
+    return () => {
+      stopDrag.current?.();
+      s.fadeMat?.dispose();
+      s.fadeMat = null;
+    };
+  }, []);
+
   useFrame((_, delta) => {
     const g = group.current;
-    if (!g) return;
+    const m = body.current;
+    if (!g || !m) return;
     const s = state.current;
+    const dt = Math.min(delta, 0.05);
     let busy = false;
 
-    if (s.t < 1) {
-      s.t = Math.min(1, s.t + delta / MOVE_SECONDS);
+    if (s.drag) {
+      const k = 1 - Math.exp(-dt * 30);
+      s.x += (s.dx - s.x) * k;
+      s.z += (s.dz - s.z) * k;
+      s.hop = 0;
+      busy = true;
+    } else if (s.t < 1) {
+      s.t = Math.min(1, s.t + dt / s.dur);
       const e = s.t < 0.5 ? 4 * s.t ** 3 : 1 - (-2 * s.t + 2) ** 3 / 2;
       s.x = s.fx + (s.tx - s.fx) * e;
       s.z = s.fz + (s.tz - s.fz) * e;
-      s.hop = Math.sin(Math.PI * s.t) * HOP * (piece.type === "n" ? 1.5 : 0.7);
+      const dist = Math.hypot(s.tx - s.fx, s.tz - s.fz);
+      const amp = piece.type === "n" ? KNIGHT_HOP : HOP + 0.02 * Math.min(dist, 6);
+      s.hop = Math.sin(Math.PI * s.t) * amp;
       busy = s.t < 1;
     }
 
     if (s.delay > 0) {
-      s.delay -= delta;
+      s.delay -= dt;
       busy = true;
     } else {
       const goal = s.alive ? 1 : 0;
       if (s.scale !== goal) {
-        const step = delta * 4.5;
+        const step = dt * 4;
         s.scale = s.scale < goal ? Math.min(goal, s.scale + step) : Math.max(goal, s.scale - step);
         busy = true;
       }
     }
 
-    const liftGoal = s.selected ? 0.16 : 0;
+    const liftGoal = s.drag ? DRAG_LIFT : s.selected ? SELECT_LIFT : s.hover ? HOVER_LIFT : 0;
     if (s.lift !== liftGoal) {
-      s.lift += (liftGoal - s.lift) * (1 - Math.exp(-delta * 16));
+      s.lift += (liftGoal - s.lift) * (1 - Math.exp(-dt * 16));
       if (Math.abs(liftGoal - s.lift) < 0.002) s.lift = liftGoal;
       else busy = true;
     }
 
-    const fade = s.scale * s.scale * (3 - 2 * s.scale);
-    g.position.set(s.x, s.hop + s.lift - (1 - fade) * 0.25, s.z);
+    const fade = smooth(s.scale);
+    const y = s.hop + s.lift - (1 - fade) * 0.3;
+    g.position.set(s.x, y, s.z);
     g.scale.setScalar(Math.max(fade, 0.0001));
     g.visible = fade > 0.001;
+
+    // A captured piece fades on its own copy of the material; everyone else shares one.
+    if (fade < 0.999 && !s.fadeMat) {
+      const c = material.clone();
+      c.transparent = true;
+      s.fadeMat = c;
+      m.material = c;
+    }
+    if (s.fadeMat) {
+      s.fadeMat.opacity = fade;
+      if (fade >= 0.999) {
+        m.material = material;
+        s.fadeMat.dispose();
+        s.fadeMat = null;
+      }
+    }
+
+    // The contact shadow stays on the board while the piece lifts, and spreads as it rises.
+    const sh = shadow.current;
+    if (sh) {
+      sh.position.y = (0.02 - y) / Math.max(fade, 0.0001);
+      sh.scale.setScalar(1.05 + s.lift * 1.1);
+    }
     if (busy) invalidate();
   });
+
+  function startDrag(native: PointerEvent) {
+    const s = state.current;
+    const el = gl.domElement;
+    const startX = native.clientX;
+    const startY = native.clientY;
+    const id = native.pointerId;
+    const threshold = native.pointerType === "touch" ? 10 : 6;
+    let active = false;
+    let over: Square | null = null;
+
+    const showDrop = (sq: Square | null) => {
+      const tile = dropTile.current;
+      const legal = sq !== null && api.current.targets.has(sq);
+      over = legal ? sq : null;
+      if (!tile) return;
+      tile.visible = legal;
+      if (legal) tile.position.set(squareX(sq), 0.014, squareZ(sq));
+    };
+
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      if (!active) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < threshold) return;
+        active = true;
+        gesture.drag();
+        s.drag = true;
+        s.dx = s.x;
+        s.dz = s.z;
+        setCursor("grabbing");
+        if (api.current.selected !== live.current.piece.square) api.current.onSquare(live.current.piece.square);
+      }
+      const p = pointOnBoard(ev.clientX, ev.clientY, el, camera as PerspectiveCamera);
+      if (p) {
+        s.dx = Math.max(-4.2, Math.min(4.2, p.x));
+        s.dz = Math.max(-4.2, Math.min(4.2, p.z));
+        showDrop(squareAt(p.x, p.z));
+      }
+      invalidate();
+    };
+
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      stop();
+      gesture.release();
+      if (!active) return;
+      const target = ev.type === "pointerup" ? over : null;
+      s.drag = false;
+      // Settle back onto the home square; if the move goes through, the new square takes over from here.
+      const home = live.current.piece.square;
+      s.fx = s.x;
+      s.fz = s.z;
+      s.tx = squareX(home);
+      s.tz = squareZ(home);
+      s.t = 0;
+      s.dur = 0.18;
+      showDrop(null);
+      setCursor("");
+      if (target && target !== home) api.current.onSquare(target);
+      invalidate();
+    };
+
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      stopDrag.current = null;
+    };
+
+    stopDrag.current?.();
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    stopDrag.current = stop;
+  }
 
   const facing = piece.type === "n" ? (piece.color === "w" ? Math.PI / 2 : -Math.PI / 2) : 0;
 
   return (
     <group ref={group}>
+      <mesh ref={shadow} geometry={shadowGeometry} material={shadowMaterial} position={[0, 0.02, 0]} renderOrder={2} raycast={noRaycast} />
       <mesh
+        ref={body}
         geometry={geometry}
         material={material}
         rotation={[0, facing, 0]}
         castShadow
         receiveShadow
-        onClick={(e) => {
-          if (e.delta > 6 || !piece.alive) return;
+        raycast={noRaycast}
+      />
+      <mesh
+        geometry={hitGeometry}
+        material={hitMaterial}
+        scale={[1, height, 1]}
+        raycast={piece.alive ? meshRaycast : noRaycast}
+        onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+          if (!piece.alive || e.nativeEvent.button !== 0) return;
+          if (!api.current.canMove || !interactive) return;
           e.stopPropagation();
-          onSquare(piece.square);
+          gesture.claim();
+          startDrag(e.nativeEvent);
         }}
-        onPointerOver={() => piece.alive && setCursor(interactive)}
-        onPointerOut={() => setCursor(false)}
+        onClick={(e) => {
+          if (!piece.alive) return;
+          e.stopPropagation();
+          if (e.delta > 6 || gesture.dragged) return;
+          api.current.onSquare(piece.square);
+        }}
+        onPointerOver={(e) => {
+          if (!piece.alive || state.current.drag) return;
+          e.stopPropagation();
+          if (interactive) {
+            state.current.hover = true;
+            setCursor("pointer");
+            invalidate();
+          }
+        }}
+        onPointerOut={() => {
+          const s = state.current;
+          if (s.drag) return;
+          s.hover = false;
+          setCursor("");
+          invalidate();
+        }}
       />
     </group>
   );
 }
 
-/** Angled view that eases towards its target. Drag to orbit within limits; double-click to reset. */
-function CameraRig({ orientation, reduced }: { orientation: "white" | "black"; reduced: boolean }) {
+/** Angled view that eases towards its target, with a short dolly-in on first show. Drag (or right-drag) to orbit within limits; double-click to reset. */
+function CameraRig({
+  orientation,
+  reduced,
+  gesture,
+}: {
+  orientation: "white" | "black";
+  reduced: boolean;
+  gesture: Gesture;
+}) {
   const { camera, gl, invalidate } = useThree();
   const base = orientation === "white" ? 0 : Math.PI;
-  const view = useRef({ az: base, pol: DEFAULT_POL, tAz: base, tPol: DEFAULT_POL, base });
+  const view = useRef({ az: base, pol: DEFAULT_POL, tAz: base, tPol: DEFAULT_POL, base, intro: reduced ? 1 : 0 });
 
   useEffect(() => {
     const v = view.current;
@@ -559,11 +952,17 @@ function CameraRig({ orientation, reduced }: { orientation: "white" | "black"; r
     let drag: { x: number; y: number; id: number; active: boolean } | null = null;
 
     const down = (e: PointerEvent) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
+      gesture.reset();
+      if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 2) return;
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId, active: false };
     };
     const move = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return;
+      // A piece drag has taken this pointer (the piece's handler runs after this one's pointerdown).
+      if (gesture.claimed) {
+        drag = null;
+        return;
+      }
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
       if (!drag.active) {
@@ -600,33 +999,47 @@ function CameraRig({ orientation, reduced }: { orientation: "white" | "black"; r
       v.tPol = DEFAULT_POL;
       invalidate();
     };
+    const menu = (e: Event) => e.preventDefault();
 
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
     el.addEventListener("dblclick", reset);
+    el.addEventListener("contextmenu", menu);
     return () => {
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       el.removeEventListener("dblclick", reset);
+      el.removeEventListener("contextmenu", menu);
     };
-  }, [gl, invalidate]);
+  }, [gl, invalidate, gesture]);
 
   useFrame((_, delta) => {
     const v = view.current;
-    const k = reduced ? 1 : 1 - Math.exp(-delta * 8);
+    const dt = Math.min(delta, 0.05);
+    const k = reduced ? 1 : 1 - Math.exp(-dt * 8);
     v.az += (v.tAz - v.az) * k;
     v.pol += (v.tPol - v.pol) * k;
-    const moving = Math.abs(v.tAz - v.az) > 0.0006 || Math.abs(v.tPol - v.pol) > 0.0006;
+    let moving = Math.abs(v.tAz - v.az) > 0.0006 || Math.abs(v.tPol - v.pol) > 0.0006;
     if (!moving) {
       v.az = v.tAz;
       v.pol = v.tPol;
     }
-    const sinP = Math.sin(v.pol);
-    camera.position.set(DISTANCE * sinP * Math.sin(v.az), DISTANCE * Math.cos(v.pol), DISTANCE * sinP * Math.cos(v.az));
+    // Intro: start further back, lower and turned a little, then settle (ease-out quart).
+    let far = 0;
+    if (v.intro < 1) {
+      v.intro = Math.min(1, v.intro + dt / INTRO_SECONDS);
+      far = (1 - v.intro) ** 4;
+      moving = true;
+    }
+    const pol = v.pol + 0.3 * far;
+    const az = v.az + 0.45 * far * (v.base === 0 ? 1 : -1);
+    const dist = DISTANCE * (1 + 0.3 * far);
+    const sinP = Math.sin(pol);
+    camera.position.set(dist * sinP * Math.sin(az), dist * Math.cos(pol), dist * sinP * Math.cos(az));
     camera.lookAt(0, 0.1, 0);
     if (moving) invalidate();
   });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Radio, Swords, UserPlus, type LucideIcon } from "lucide-react";
 import Footer from "@/components/Footer";
 import FriendsBoard from "@/components/friends/FriendsBoard";
 import { getSession } from "@/lib/profile";
@@ -26,6 +26,12 @@ async function loadSuggested(me: string): Promise<PlayerInfo[]> {
   return (data ?? []) as PlayerInfo[];
 }
 
+const PERKS: Array<{ Icon: LucideIcon; text: string }> = [
+  { Icon: UserPlus, text: "Add players by username" },
+  { Icon: Radio, text: "See who is online or playing" },
+  { Icon: Swords, text: "Challenge on any page, 60 s to accept" },
+];
+
 export default async function FriendsPage() {
   const session = await getSession();
   const suggested = session ? await loadSuggested(session.userId) : [];
@@ -49,19 +55,31 @@ export default async function FriendsPage() {
             {session ? (
               <FriendsBoard suggested={suggested} />
             ) : (
-              <div className="max-w-xl rounded-[22px] border border-line bg-panel p-6 sm:p-7">
-                <h2 className="text-xl font-semibold tracking-[-0.03em] text-fg">Sign in to add friends</h2>
-                <p className="mt-2 text-sm leading-relaxed text-fg-2">
-                  Friends, presence and live challenges are available to signed-in players.
-                </p>
-                <div className="mt-6 flex flex-wrap gap-2.5">
-                  <Link href="/login?next=/friends" className={button()}>
-                    Sign in <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
-                  </Link>
-                  <Link href="/login?mode=register&next=/friends" className={button({ variant: "secondary" })}>
-                    Create account
-                  </Link>
+              <div className="grid max-w-4xl gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+                <div className="rounded-[22px] border border-line bg-panel p-6 sm:p-8">
+                  <h2 className="text-2xl font-semibold tracking-[-0.035em] text-fg">Sign in to add friends</h2>
+                  <p className="mt-2 max-w-sm text-sm leading-relaxed text-fg-2">
+                    Friends, presence and live challenges are available to signed-in players.
+                  </p>
+                  <div className="mt-7 flex flex-wrap gap-2.5">
+                    <Link href="/login?next=/friends" className={button()}>
+                      Sign in <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+                    </Link>
+                    <Link href="/login?mode=register&next=/friends" className={button({ variant: "secondary" })}>
+                      Create account
+                    </Link>
+                  </div>
                 </div>
+                <ul className="flex flex-col justify-center gap-4 rounded-[22px] border border-line bg-white/[0.02] p-6 sm:p-8">
+                  {PERKS.map(({ Icon, text }) => (
+                    <li key={text} className="flex items-center gap-3 text-sm text-fg-2">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-raised text-signal">
+                        <Icon className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+                      {text}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

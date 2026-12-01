@@ -16,7 +16,7 @@ function Field({ label, hint, ...input }: { label: string; hint?: string } & Inp
       <span className="label text-fg-3">{label}</span>
       <input
         {...input}
-        className="mt-2 block h-12 w-full rounded-xl border border-line-strong bg-night px-4 text-[0.9375rem] text-fg shadow-[inset_0_2px_0_rgb(0_0_0/0.25)] transition-[border-color,box-shadow] placeholder:text-fg-3 focus:border-signal focus:shadow-[0_0_0_4px_rgb(240_90_53/0.15)] focus:outline-none"
+        className="mt-2 block h-12 w-full rounded-xl border border-line-strong bg-night px-4 text-[0.9375rem] text-fg shadow-[inset_0_2px_0_rgb(0_0_0/0.25)] transition-[border-color,box-shadow] placeholder:text-fg-3 focus:border-signal focus:shadow-[0_0_0_4px_rgb(227_181_91/0.18)] focus:outline-none"
       />
       {hint && <span className="mt-1.5 block text-xs text-fg-3">{hint}</span>}
     </label>

@@ -42,11 +42,33 @@ export default async function LeaderboardPage() {
           </header>
 
           {rows.length === 0 ? (
-            <div className="mt-14 rounded-[22px] border border-dashed border-line-strong px-6 py-16 text-center">
-              <p className="text-xl font-semibold tracking-[-0.02em] text-fg">No rated games yet</p>
-              <Link href="/play" className={`${button({ variant: "secondary" })} mt-6`}>
-                Play the first rated game
-              </Link>
+            <div className="mt-14 overflow-hidden rounded-[22px] border border-line bg-panel">
+              <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-4 border-b border-line px-5 py-3 sm:px-6">
+                <span className="label text-fg-3">#</span>
+                <span className="label text-fg-3">Player</span>
+                <span className="label text-fg-3">Elo</span>
+              </div>
+              <ol aria-hidden="true">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-5 py-4 last:border-b-0 sm:px-6">
+                    <span className="font-mono text-sm text-fg-3/60">{i + 1}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="h-9 w-9 rounded-[10px] bg-white/[0.05]" />
+                      <span className="h-2.5 w-32 rounded-full bg-white/[0.06]" />
+                    </span>
+                    <span className="h-2.5 w-10 rounded-full bg-white/[0.06]" />
+                  </li>
+                ))}
+              </ol>
+              <div className="flex flex-col items-start justify-between gap-5 border-t border-line bg-raised/60 px-5 py-6 sm:flex-row sm:items-center sm:px-6">
+                <div>
+                  <p className="text-lg font-semibold tracking-[-0.02em] text-fg">No rated games yet</p>
+                  <p className="mt-1 text-sm text-fg-2">The first rated result takes the top spot.</p>
+                </div>
+                <Link href="/play" className={button({ variant: "primary" })}>
+                  Play the first rated game
+                </Link>
+              </div>
             </div>
           ) : (
             <LiveLeaderboard initialRows={rows} me={session?.userId ?? null} />
