@@ -16,7 +16,6 @@ const CROSS = "M10.15 0H13.85V24H10.15Z M0 9.15H24V12.85H0Z";
 const SALTIRE = "M2 4.4L4.4 2L22 19.6L19.6 22Z M19.6 2L22 4.4L4.4 22L2 19.6Z";
 const FESS = "M0 12.6H24V16.2H0Z";
 const QUARTERLY_LOW = "M0 0H12V14.6H0Z M12 14.6H24V24H12Z";
-const QUARTERLY = "M0 0H12V11.4H0Z M12 11.4H24V24H12Z";
 
 const CORONET = "M6.9 7.6H17.1L17.6 4.6L15.2 6L12 3.4L8.8 6L6.4 4.6Z";
 const CROWN = "M6.6 7.6H17.4L18.6 2.8L15.4 4.9L12 1.6L8.6 4.9L5.4 2.8Z";
@@ -108,14 +107,17 @@ export function TitleCrest({ title, className = "h-4 w-4" }: { title: CourtTitle
 }
 
 
-/** The brand mark: the club's arms with the quarters in the signal colour. */
+/**
+ * The brand mark: a 2×2 board. The diagonal pair is solid, one square is gold, and one is left
+ * open, the square where your move goes.
+ */
 export function BrandMark({ className = "h-6 w-6" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <g clipPath="url(#ob-shield)">
-        <path d={QUARTERLY} fill="var(--color-signal)" />
-      </g>
-      <path d={SHIELD} stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" />
+      <rect x={1.5} y={1.5} width={9.75} height={9.75} rx={2.4} fill="currentColor" />
+      <rect x={12.75} y={12.75} width={9.75} height={9.75} rx={2.4} fill="currentColor" />
+      <rect x={12.75} y={1.5} width={9.75} height={9.75} rx={2.4} fill="var(--color-signal)" />
+      <rect x={2.25} y={13.5} width={8.25} height={8.25} rx={1.9} stroke="currentColor" strokeWidth={1.5} />
     </svg>
   );
 }

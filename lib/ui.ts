@@ -17,8 +17,8 @@ const BUTTON_BASE =
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-signal text-white shadow-[0_3px_0_0_var(--color-signal-deep),inset_0_1px_0_rgb(255_255_255/0.22)] " +
-    "hover:bg-[#f46a47] active:translate-y-[3px] active:shadow-[inset_0_1px_0_rgb(255_255_255/0.15)]",
+    "bg-signal text-ink shadow-[0_3px_0_0_var(--color-signal-deep),inset_0_1px_0_rgb(255_255_255/0.4)] " +
+    "hover:bg-[#edc676] active:translate-y-[3px] active:shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]",
   paper:
     "bg-paper text-ink shadow-[0_3px_0_0_#9b9282,inset_0_1px_0_rgb(255_255_255/0.6)] " +
     "hover:bg-white active:translate-y-[3px] active:shadow-none",
@@ -27,8 +27,8 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
     "hover:bg-hover active:translate-y-[3px] active:shadow-none",
   ghost: "text-fg-2 hover:bg-white/[0.05] hover:text-fg",
   danger:
-    "border border-signal/60 bg-signal/10 text-signal shadow-[0_3px_0_0_rgb(163_52_26/0.6)] " +
-    "hover:bg-signal/20 active:translate-y-[3px] active:shadow-none",
+    "border border-danger/60 bg-danger/10 text-danger shadow-[0_3px_0_0_rgb(155_42_38/0.6)] " +
+    "hover:bg-danger/20 active:translate-y-[3px] active:shadow-none",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {

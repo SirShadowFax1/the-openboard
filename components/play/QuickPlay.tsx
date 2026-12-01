@@ -127,7 +127,7 @@ export default function QuickPlay() {
                       "group relative flex cursor-pointer flex-col items-center rounded-2xl border px-2 pb-3 pt-4 text-center transition-[background-color,border-color,transform,box-shadow] duration-150",
                       "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal",
                       checked
-                        ? "border-signal/70 bg-signal/[0.07] shadow-[0_3px_0_0_rgb(163_52_26/0.55)]"
+                        ? "border-signal/70 bg-signal/[0.07] shadow-[0_3px_0_0_rgb(140_106_36/0.6)]"
                         : "border-line bg-raised shadow-[0_3px_0_0_#050506] hover:border-line-strong hover:bg-hover",
                       "active:translate-y-[2px] active:shadow-none",
                     )}
@@ -178,7 +178,7 @@ export default function QuickPlay() {
           )}
 
           {queueError && (
-            <p className="mt-4 rounded-xl border border-signal/30 bg-signal/[0.06] px-3.5 py-2.5 text-sm text-signal" role="alert">
+            <p className="mt-4 rounded-xl border border-danger/30 bg-danger/[0.06] px-3.5 py-2.5 text-sm text-danger" role="alert">
               {queueError}
             </p>
           )}

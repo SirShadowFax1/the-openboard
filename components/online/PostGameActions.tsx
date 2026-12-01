@@ -125,7 +125,7 @@ export default function PostGameActions({ row, mySide, opponent, size = "md" }: 
         </p>
       )}
       {error && (
-        <p className="col-span-2 text-center text-sm text-signal" role="alert">
+        <p className="col-span-2 text-center text-sm text-danger" role="alert">
           {error}
         </p>
       )}

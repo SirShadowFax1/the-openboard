@@ -47,7 +47,7 @@ function Podium({ rows, me }: { rows: Row[]; me: string | null }) {
               <span
                 className={cx(
                   "mx-auto flex h-16 w-16 items-center justify-center rounded-2xl",
-                  rank === 1 ? "bg-signal text-white" : "bg-paper text-ink",
+                  rank === 1 ? "bg-signal text-ink" : "bg-paper text-ink",
                 )}
               >
                 <TitleCrest title={title} className="h-8 w-8" />

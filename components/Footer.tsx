@@ -44,7 +44,7 @@ export default function Footer() {
           </div>
           {COLUMNS.map(([heading, links]) => (
             <div key={heading}>
-              <p className="label text-signal">{heading}</p>
+              <p className="label text-signal-deep">{heading}</p>
               <ul className="mt-4 space-y-2.5">
                 {links.map(([label, href]) => (
                   <li key={href}>

@@ -99,7 +99,7 @@ export function IconButton({
 export function RailNotice({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "alert" }) {
   return (
     <div
-      className={cx("border-t border-line px-4 py-3.5 text-sm", tone === "alert" ? "text-signal" : "text-fg-2")}
+      className={cx("border-t border-line px-4 py-3.5 text-sm", tone === "alert" ? "text-danger" : "text-fg-2")}
       role={tone === "alert" ? "alert" : "status"}
     >
       {children}

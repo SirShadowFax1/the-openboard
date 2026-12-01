@@ -36,7 +36,7 @@ export default function LiveStatus({ variant = "pill" }: { variant?: "pill" | "b
         className={cx(
           "flex items-center text-[0.8125rem]",
           bar
-            ? "h-11 justify-between border-b border-signal/25 bg-[#1a1210] px-4"
+            ? "h-11 justify-between border-b border-signal/25 bg-[#16130b] px-4"
             : "h-9 rounded-full border border-signal/40 bg-signal/[0.08] px-1",
         )}
         role="status"
@@ -69,7 +69,7 @@ export default function LiveStatus({ variant = "pill" }: { variant?: "pill" | "b
         className={cx(
           "flex items-center gap-2 text-[0.8125rem] font-medium text-fg transition-colors",
           bar
-            ? "h-11 justify-between border-b border-signal/25 bg-[#1a1210] px-5"
+            ? "h-11 justify-between border-b border-signal/25 bg-[#16130b] px-5"
             : "h-9 rounded-full border border-signal/40 bg-signal/[0.08] px-3.5 hover:bg-signal/[0.14]",
         )}
       >

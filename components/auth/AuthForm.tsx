@@ -26,7 +26,7 @@ function Field({ label, hint, ...input }: { label: string; hint?: string } & Inp
 function ErrorLine({ state }: { state: AuthFormState }) {
   if (state.status !== "error" || !state.message) return null;
   return (
-    <p role="alert" className="rounded-xl border border-signal/40 bg-signal/10 px-3.5 py-2.5 text-sm text-signal">
+    <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
       {state.message}
     </p>
   );

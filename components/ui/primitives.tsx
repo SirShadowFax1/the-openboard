@@ -16,7 +16,7 @@ export function LiveDot({ tone = "win", className }: { tone?: "win" | "signal"; 
 
 const PRESENCE_COLOR: Record<PresenceStatus, string> = {
   online: "bg-win",
-  searching: "bg-[#e9b949]",
+  searching: "bg-[#6aa6ff]",
   playing: "bg-signal",
   offline: "bg-fg-3/60",
 };

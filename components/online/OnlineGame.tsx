@@ -425,7 +425,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
                 ? `Waiting for ${opponent?.username ?? "your opponent"} to move`
                 : "Waiting for the first move"}
           </span>
-          <span className={cx("font-mono text-sm tabular-nums", mine && seconds <= 10 ? "text-signal" : "text-fg-2")}>
+          <span className={cx("font-mono text-sm tabular-nums", mine && seconds <= 10 ? "text-danger" : "text-fg-2")}>
             0:{String(seconds).padStart(2, "0")}
           </span>
         </span>
@@ -579,7 +579,7 @@ export default function OnlineGame({ initialGame, initialPlayers, userId }: Onli
                     type="button"
                     onClick={() => setNotice(null)}
                     aria-label="Dismiss"
-                    className="text-signal/70 hover:text-signal"
+                    className="text-danger/70 hover:text-danger"
                   >
                     <X className="h-4 w-4" strokeWidth={2} />
                   </button>

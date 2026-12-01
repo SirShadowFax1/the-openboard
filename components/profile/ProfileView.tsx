@@ -21,7 +21,7 @@ export type RecentGame = {
 
 const OUTCOME_STYLE: Record<RecentGame["outcome"], [string, string]> = {
   win: ["W", "bg-win/15 text-win"],
-  loss: ["L", "bg-signal/15 text-signal"],
+  loss: ["L", "bg-danger/15 text-danger"],
   draw: ["D", "bg-white/10 text-fg-2"],
 };
 
@@ -155,7 +155,7 @@ export default function ProfileView({ profile, recent }: { profile: Profile; rec
                         <span
                           className={cx(
                             "font-mono text-sm font-semibold",
-                            g.delta > 0 ? "text-win" : g.delta < 0 ? "text-signal" : "text-fg-3",
+                            g.delta > 0 ? "text-win" : g.delta < 0 ? "text-danger" : "text-fg-3",
                           )}
                         >
                           {g.delta > 0 ? `+${g.delta}` : g.delta < 0 ? `−${Math.abs(g.delta)}` : "±0"}
@@ -188,7 +188,7 @@ export default function ProfileView({ profile, recent }: { profile: Profile; rec
                     className={cx(
                       "relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border",
                       current
-                        ? "border-signal bg-signal text-white"
+                        ? "border-signal bg-signal text-ink"
                         : reached
                           ? "border-line-strong bg-raised text-fg"
                           : "border-line bg-night text-fg-3",

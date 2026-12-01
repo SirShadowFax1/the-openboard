@@ -87,7 +87,7 @@ function RelationAction({ player, relation }: { player: PlayerInfo; relation: Re
           </>
         )}
       </button>
-      {error && <span className="text-xs text-signal">{error}</span>}
+      {error && <span className="text-xs text-danger">{error}</span>}
     </span>
   );
 }
@@ -231,7 +231,7 @@ function RemoveButton({ player }: { player: PlayerInfo }) {
       title={armed ? "Click again to confirm" : "Remove friend"}
       className={cx(
         "flex h-9 items-center justify-center gap-1.5 rounded-[10px] text-[0.8125rem] font-semibold transition-colors",
-        armed ? "bg-signal/10 px-3 text-signal" : "w-9 text-fg-3 hover:bg-white/[0.06] hover:text-fg",
+        armed ? "bg-danger/10 px-3 text-danger" : "w-9 text-fg-3 hover:bg-white/[0.06] hover:text-fg",
       )}
     >
       <UserMinus className="h-4 w-4" strokeWidth={1.8} />

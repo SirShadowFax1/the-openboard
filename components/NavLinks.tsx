@@ -49,7 +49,7 @@ export default function NavLinks() {
           <span className="hidden md:inline">{label}</span>
           {href === "/friends" && waiting > 0 && (
             <span
-              className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-signal px-1 font-mono text-[0.625rem] font-semibold leading-none text-white"
+              className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-signal px-1 font-mono text-[0.625rem] font-semibold leading-none text-ink"
               aria-hidden="true"
             >
               {waiting}

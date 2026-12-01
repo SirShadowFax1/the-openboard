@@ -9,10 +9,10 @@ import { cx } from "@/lib/ui";
 import { PIECES } from "./pieces";
 import PromotionModal from "./PromotionModal";
 
-const SELECTED_RING = "inset 0 0 0 3px rgb(240 90 53 / 0.85)";
+const SELECTED_RING = "inset 0 0 0 3px rgb(227 181 91 / 0.9)";
 const MOVE_DOT = "radial-gradient(circle, rgb(16 17 20 / 0.28) 0 15%, transparent 16.5%)";
 const CAPTURE_RING = "radial-gradient(circle, transparent 0 66%, rgb(16 17 20 / 0.3) 67.5% 80%, transparent 81.5%)";
-const CHECK = "radial-gradient(circle, rgb(240 90 53 / 0.95) 0%, rgb(240 90 53 / 0.5) 36%, transparent 70%)";
+const CHECK = "radial-gradient(circle, rgb(239 91 85 / 0.95) 0%, rgb(239 91 85 / 0.5) 36%, transparent 70%)";
 const DROP_TARGET = "inset 0 0 0 3px rgb(255 255 255 / 0.6)";
 
 type ChessBoardViewProps = {

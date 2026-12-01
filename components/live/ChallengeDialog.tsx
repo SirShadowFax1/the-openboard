@@ -91,7 +91,7 @@ export default function ChallengeDialog({ target, onClose }: { target: PlayerInf
       </div>
 
       {error && (
-        <p className="mt-5 rounded-xl border border-signal/30 bg-signal/[0.06] px-3.5 py-2.5 text-sm text-signal" role="alert">
+        <p className="mt-5 rounded-xl border border-danger/30 bg-danger/[0.06] px-3.5 py-2.5 text-sm text-danger" role="alert">
           {error}
         </p>
       )}

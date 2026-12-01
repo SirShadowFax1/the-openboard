@@ -74,10 +74,10 @@ export default function PlayerStrip({ color, name, title, rating, taken, lead, t
               "min-w-[6.25rem] rounded-[10px] px-3 py-1.5 text-right font-mono text-[1.5rem] font-semibold leading-none tracking-[-0.02em] transition-colors duration-200 lg:text-[1.75rem]",
               clock.running
                 ? low
-                  ? "bg-signal text-white"
+                  ? "bg-danger text-white"
                   : "bg-paper text-ink"
                 : low
-                  ? "bg-raised text-signal"
+                  ? "bg-raised text-danger"
                   : "bg-raised text-fg-2",
             )}
             role="timer"
@@ -87,7 +87,7 @@ export default function PlayerStrip({ color, name, title, rating, taken, lead, t
           </div>
           <div className="mt-1.5 h-[2px] overflow-hidden rounded-full bg-line" aria-hidden="true">
             <div
-              className={cx("h-full rounded-full", low ? "bg-signal" : clock.running ? "bg-fg" : "bg-fg-3")}
+              className={cx("h-full rounded-full", low ? "bg-danger" : clock.running ? "bg-fg" : "bg-fg-3")}
               style={{ width: `${fraction * 100}%` }}
             />
           </div>

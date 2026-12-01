@@ -38,7 +38,7 @@ function Seat({ payout, name, align, isYou }: { payout: Payout | null; name: str
             value={payout.delta}
             from={0}
             signed
-            className={payout.delta > 0 ? "text-win" : payout.delta < 0 ? "text-signal" : "text-fg-3"}
+            className={payout.delta > 0 ? "text-win" : payout.delta < 0 ? "text-danger" : "text-fg-3"}
           />
         </p>
       )}

@@ -16,7 +16,7 @@ export type ClubStats = {
 };
 
 const CARD = "h-full rounded-[22px] border border-paper-line bg-paper-2 p-6 sm:p-7";
-const SPOT = "rgb(240 90 53 / 0.1)";
+const SPOT = "rgb(227 181 91 / 0.16)";
 
 function CardHead({ tag, title }: { tag: string; title: string }) {
   return (
@@ -79,7 +79,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
               <ul className="mt-6 space-y-1.5 font-mono text-[0.75rem]">
                 {REFEREE_LOG.map(([uci, verdict, ok], i) => (
                   <li key={i} className="flex items-center gap-3 rounded-lg bg-paper px-3 py-2">
-                    <span className={cx("h-1.5 w-1.5 rounded-full", ok ? "bg-[#2f8a5b]" : "bg-signal")} />
+                    <span className={cx("h-1.5 w-1.5 rounded-full", ok ? "bg-[#2f8a5b]" : "bg-danger")} />
                     <span className="text-ink">{uci}</span>
                     <span className="min-w-0 truncate text-ink-2">{verdict}</span>
                   </li>
@@ -97,7 +97,7 @@ export default function Bento({ stats }: { stats: ClubStats }) {
                     key={t.name}
                     className="group flex flex-col items-center gap-2 rounded-xl border border-paper-line bg-paper px-1 py-3 transition-transform duration-300 hover:-translate-y-1"
                   >
-                    <TitleCrest title={t.name} className="h-7 w-7 text-ink transition-colors group-hover:text-signal" />
+                    <TitleCrest title={t.name} className="h-7 w-7 text-ink transition-colors group-hover:text-signal-deep" />
                     <span className="text-center text-[0.6875rem] font-semibold leading-tight">{t.name}</span>
                     <span className="font-mono text-[0.625rem] text-ink-2">{t.minRating}</span>
                   </li>

@@ -69,7 +69,7 @@ function IncomingCard({ challenge, left }: { challenge: Challenge; left: number 
           0:{String(left).padStart(2, "0")}
         </span>
       </div>
-      {error && <p className="px-4 pb-3 text-sm text-signal">{error}</p>}
+      {error && <p className="px-4 pb-3 text-sm text-danger">{error}</p>}
       <div className="grid grid-cols-2 gap-2 px-4 pb-4">
         <button type="button" disabled={busy} onClick={() => answer(true)} className={button({ size: "sm" })}>
           <Swords className="h-3.5 w-3.5" strokeWidth={2} /> Accept
